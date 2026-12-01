@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -24,6 +25,13 @@ import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.Switch
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.wear.compose.material.CompactChip
+import dev.saswatch.ble.Ams
+import dev.saswatch.ble.AmsClient
 
 /** Runtime permissions the bridge needs. Asked for together, once, when you tap Start. */
 val BRIDGE_PERMISSIONS = arrayOf(
@@ -42,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BridgeLog.i("App opened on ${Build.MODEL}, Android API ${Build.VERSION.SDK_INT}")
+        Allowlist.init(this)
         setContent { BridgeScreen() }
     }
 }
@@ -51,6 +60,9 @@ fun BridgeScreen() {
     val context = LocalContext.current
     val status by BridgeLog.status.collectAsState()
     val lines by BridgeLog.lines.collectAsState()
+    val media by AmsClient.state.collectAsState()
+    val allowed by Allowlist.allowed.collectAsState()
+    val seen by Allowlist.seen.collectAsState()
 
     // The system "Allow?" dialog. When it closes, start if Bluetooth was allowed.
     val askPermissions = rememberLauncherForActivityResult(
@@ -92,6 +104,43 @@ fun BridgeScreen() {
                     onClick = { BleBridgeService.stop(context) },
                     label = { Text("Stop") },
                     colors = ChipDefaults.secondaryChipColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            // ---- Phase 2: media controls (shown once the iPhone's media service is connected)
+            if (media.connected) {
+                item {
+                    Text(
+                        text = if (media.title.isBlank()) "Nothing playing" else "${media.title}\n${media.artist}",
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.caption1,
+                    )
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CompactChip(onClick = { AmsClient.send(Ams.CMD_PREVIOUS) }, label = { Text("⏮") })
+                        CompactChip(
+                            onClick = { AmsClient.send(Ams.CMD_TOGGLE) },
+                            label = { Text(if (media.playing) "⏸" else "▶") },
+                        )
+                        CompactChip(onClick = { AmsClient.send(Ams.CMD_NEXT) }, label = { Text("⏭") })
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CompactChip(onClick = { AmsClient.send(Ams.CMD_VOLUME_DOWN) }, label = { Text("Vol −") })
+                        CompactChip(onClick = { AmsClient.send(Ams.CMD_VOLUME_UP) }, label = { Text("Vol +") })
+                    }
+                }
+            }
+            // ---- Phase 1b: which iPhone apps may notify the watch
+            item { Text("Notify me from", style = MaterialTheme.typography.caption2, color = Color.Gray) }
+            items(seen.sortedBy { Allowlist.label(it) }) { appId ->
+                ToggleChip(
+                    checked = appId in allowed,
+                    onCheckedChange = { Allowlist.setAllowed(appId, it) },
+                    label = { Text(Allowlist.label(appId)) },
+                    toggleControl = { Switch(checked = appId in allowed) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

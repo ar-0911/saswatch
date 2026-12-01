@@ -31,6 +31,8 @@ import android.os.Looper
 import android.os.ParcelUuid
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import dev.saswatch.ble.Ams
+import dev.saswatch.ble.AmsClient
 import dev.saswatch.ble.Ancs
 import dev.saswatch.ble.AncsClient
 import dev.saswatch.ble.GattOpQueue
@@ -59,16 +61,30 @@ class BleBridgeService : Service() {
     companion object {
         private const val ACTION_START = "dev.saswatch.action.START"
         private const val ACTION_STOP = "dev.saswatch.action.STOP"
+        const val ACTION_ANCS = "dev.saswatch.action.ANCS"
+        const val EXTRA_UID = "uid"
+        const val EXTRA_ACTION_ID = "actionId"
         private const val CHANNEL_BRIDGE = "bridge"
         private const val ONGOING_ID = 1
+        private const val PREFS = "bridge"
+        private const val KEY_ENABLED = "enabled"
+        private const val KEY_IPHONE = "iphone_address"
 
         fun start(ctx: Context) {
+            setEnabled(ctx, true)
             ctx.startForegroundService(Intent(ctx, BleBridgeService::class.java).setAction(ACTION_START))
         }
 
         fun stop(ctx: Context) {
+            setEnabled(ctx, false)
             ctx.startService(Intent(ctx, BleBridgeService::class.java).setAction(ACTION_STOP))
         }
+
+        /** Phase 3: remembered so the bridge restarts after a reboot only if you left it on. */
+        fun isEnabled(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+        private fun setEnabled(ctx: Context, on: Boolean) =
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -83,21 +99,26 @@ class BleBridgeService : Service() {
     private var gatt: BluetoothGatt? = null
     private var discoverAttempts = 0
 
+    private var reconnectAttempts = 0
+
     private val queue = GattOpQueue()
+    private lateinit var poster: NotificationPoster
+    private val ams = AmsClient(queue)
 
     private val ancs = AncsClient(queue, object : AncsClient.Listener {
-        override fun onNotification(n: Ancs.Notification, event: Ancs.Event) {
-            // Phase 1a: logging is the whole goal. Phase 1b shows these on the watch.
-        }
-
-        override fun onRemoved(uid: Long) {}
+        override fun onNotification(n: Ancs.Notification, event: Ancs.Event) = poster.post(n, event)
+        override fun onRemoved(uid: Long) = poster.remove(uid)
     })
+
+    private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         btManager = getSystemService(BluetoothManager::class.java)
+        Allowlist.init(this)
+        poster = NotificationPoster(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -107,6 +128,10 @@ class BleBridgeService : Service() {
             return START_NOT_STICKY
         }
         startInForeground()
+        if (intent?.action == ACTION_ANCS) {
+            // A button on a watch notification (Answer/Decline/Clear) was tapped.
+            ancs.performAction(intent.getLongExtra(EXTRA_UID, -1), intent.getIntExtra(EXTRA_ACTION_ID, Ancs.ACTION_NEGATIVE))
+        }
         if (!running) {
             running = true
             startUp()
@@ -123,35 +148,88 @@ class BleBridgeService : Service() {
     // ---------------------------------------------------------------- lifecycle
 
     private fun startUp() {
+        ContextCompat.registerReceiver(
+            this, bondReceiver,
+            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        // Phase 3: notice Bluetooth being switched off/on (e.g. airplane mode) and recover.
+        ContextCompat.registerReceiver(
+            this, adapterReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        bringUpRadio()
+    }
+
+    /** Everything that needs Bluetooth switched on. Safe to call again after BT comes back. */
+    private fun bringUpRadio() {
         val a = adapter
         if (a == null || !a.isEnabled) {
             BridgeLog.status("Bluetooth is off")
             return
         }
         BridgeLog.i("Watch Bluetooth name: ${a.name}")
-        ContextCompat.registerReceiver(
-            this, bondReceiver,
-            IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
         // A GATT server with no services: it exists so the iPhone can connect *to* us
         // and so we hear about that connection.
-        gattServer = btManager.openGattServer(this, serverCallback)
+        if (gattServer == null) gattServer = btManager.openGattServer(this, serverCallback)
         startAdvertising(withName = true)
+        reconnectToKnownIphone()
     }
 
-    private fun shutdown() {
-        if (!running) return
-        running = false
+    /** Everything that dies when Bluetooth goes off. */
+    private fun tearDownRadio() {
         stopAdvertising()
-        runCatching { unregisterReceiver(bondReceiver) }
         queue.clear()
         ancs.detach()
+        ams.detach()
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
         gattServer?.let { runCatching { it.close() } }
         gattServer = null
         peer = null
+    }
+
+    /**
+     * Phase 3: once paired, don't wait for the iPhone to find us. Ask Android to
+     * connect whenever the iPhone is in range (autoConnect = true is a background,
+     * low-power "connect when you see it", like a TCP client with infinite retry).
+     */
+    private fun reconnectToKnownIphone() {
+        if (gatt != null) return
+        val addr = prefs.getString(KEY_IPHONE, null) ?: return
+        val dev = adapter?.bondedDevices?.firstOrNull { it.address == addr }
+        if (dev == null) {
+            BridgeLog.i("Saved iPhone $addr is no longer paired; waiting for a new pairing")
+            prefs.edit().remove(KEY_IPHONE).apply()
+            return
+        }
+        BridgeLog.i("Waiting for paired iPhone $addr to come in range")
+        peer = dev
+        gatt = dev.connectGatt(this, true, clientCallback, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    private val adapterReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                    BridgeLog.status("Bluetooth turned off")
+                    tearDownRadio()
+                }
+                BluetoothAdapter.STATE_ON -> if (running) {
+                    BridgeLog.i("Bluetooth back on")
+                    bringUpRadio()
+                }
+            }
+        }
+    }
+
+    private fun shutdown() {
+        if (!running) return
+        running = false
+        runCatching { unregisterReceiver(bondReceiver) }
+        runCatching { unregisterReceiver(adapterReceiver) }
+        tearDownRadio()
         BridgeLog.status("Stopped")
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -184,7 +262,11 @@ class BleBridgeService : Service() {
         }
         advertiser = adv
         val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            // Fast adverts while waiting to be paired; slow (battery-friendly) once an iPhone is known.
+            .setAdvertiseMode(
+                if (prefs.contains(KEY_IPHONE)) AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                else AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY,
+            )
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
             .setConnectable(true)
             .setTimeout(0)
@@ -272,6 +354,7 @@ class BleBridgeService : Service() {
             when (state) {
                 BluetoothDevice.BOND_BONDED -> {
                     BridgeLog.status("Paired ✔")
+                    prefs.edit().putString(KEY_IPHONE, device.address).apply()
                     connectClient(device)
                 }
                 BluetoothDevice.BOND_NONE -> if (prev == BluetoothDevice.BOND_BONDING) {
@@ -288,17 +371,26 @@ class BleBridgeService : Service() {
         BridgeLog.i("Opening GATT client to ${device.address}")
         discoverAttempts = 0
         gatt = device.connectGatt(this, false, clientCallback, BluetoothDevice.TRANSPORT_LE)
+        if (device.bondState == BluetoothDevice.BOND_BONDED) {
+            prefs.edit().putString(KEY_IPHONE, device.address).apply()
+        }
     }
 
     private fun onPeerGone() {
         queue.clear()
         ancs.detach()
+        ams.detach()
         gatt?.let { runCatching { it.close() } }
         gatt = null
         peer = null
-        BridgeLog.status("Disconnected, advertising again")
+        if (!running) return
+        BridgeLog.status("Disconnected, reconnecting")
         stopAdvertising()
         startAdvertising(withName = true)
+        // Phase 3: back off a little so a flapping link doesn't spin the radio.
+        val delayMs = (2_000L shl reconnectAttempts.coerceAtMost(5)).coerceAtMost(60_000L)
+        reconnectAttempts++
+        main.postDelayed({ if (running) reconnectToKnownIphone() }, delayMs)
     }
 
     private fun discover(g: BluetoothGatt) {
@@ -311,6 +403,9 @@ class BleBridgeService : Service() {
                 if (g != gatt) return@post
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     BridgeLog.status("Connected to iPhone")
+                    reconnectAttempts = 0
+                    // Connected: no need to keep shouting "I'm here".
+                    stopAdvertising()
                     // Bigger packets = fewer round-trips for long messages.
                     queue.enqueue("request MTU") { g.requestMtu(185) }
                     discover(g)
@@ -357,13 +452,16 @@ class BleBridgeService : Service() {
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             main.post {
                 ancs.onCharacteristicWrite(c.uuid, status)
+                if (status != BluetoothGatt.GATT_SUCCESS && c.uuid != Ancs.CONTROL_POINT) {
+                    BridgeLog.w("Write to ${c.uuid.short()} failed, status $status")
+                }
                 queue.done()
             }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
             main.post {
-                if (!ancs.onCharacteristicChanged(c.uuid, value)) {
+                if (!ancs.onCharacteristicChanged(c.uuid, value) && !ams.onCharacteristicChanged(c.uuid, value)) {
                     BridgeLog.i("Push from ${c.uuid.short()} (${value.size} bytes)")
                 }
             }
@@ -371,6 +469,10 @@ class BleBridgeService : Service() {
     }
 
     private fun onServices(g: BluetoothGatt) {
+        // Phase 2: media controls. Optional: carry on without it if missing.
+        val amsService = g.getService(Ams.SERVICE)
+        if (amsService != null && !ams.isAttached) ams.attach(g, amsService)
+
         val ancsService = g.getService(Ancs.SERVICE)
         if (ancsService == null) {
             BridgeLog.i("iPhone services: " + g.services.joinToString { it.uuid.short() })
