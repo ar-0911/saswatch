@@ -85,7 +85,7 @@ brew install --cask android-studio
 
 1. Open **Android Studio**. Choose **Standard** setup and accept the licences. It downloads the SDK (a few GB) into `~/Library/Android/sdk`.
 2. When it finishes, on the welcome screen open **More Actions → SDK Manager**:
-   - **SDK Platforms** tab: tick **Android 15 (API 35)**.
+   - **SDK Platforms** tab: tick **Android 15 (API 35)**. That's what the app compiles against, even though the watch itself runs API 37 (Wear OS 7). You don't need the API 37 platform yet. (If you skip this, Gradle sync will usually offer to download it for you.)
    - **SDK Tools** tab: make sure **Android SDK Platform-Tools** and **Android SDK Build-Tools** are ticked.
    - Click **Apply**.
 
@@ -109,26 +109,28 @@ adb version      # should print "Android Debug Bridge version 1.0.41" or similar
 java -version    # should print 17 or 21
 ```
 
+If `java -version` prints **24 or higher**, the Gradle version we pin (8.11.1) can't run on it. Point Gradle at a 17 or 21 JDK instead: in Android Studio, **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK** → pick a 17 or 21 entry (or "Download JDK…" → version 21), and set `JAVA_HOME` to the same JDK for Terminal builds. [UNVERIFIED: which Java version the Android Studio you download today bundles.]
+
 ### B.3 Get the code
 
-If the GitHub repo exists:
+The repo is private, so git needs to log in to GitHub. Easiest is the GitHub CLI, which stores a token in the macOS keychain (like `aws configure` for git):
 
 ```bash
+brew install gh
+gh auth login          # GitHub.com → HTTPS → "Login with a web browser"
 mkdir -p ~/code && cd ~/code
-git clone git@github.com:ar-0911/saswatch.git     # or the https URL
+git clone https://github.com/ar-0911/saswatch.git
 cd saswatch
 ```
 
-If you got the code as `saswatch.bundle` (a Git bundle, i.e. a whole repo in one file) instead:
+(If you already use SSH keys with GitHub, `git clone git@github.com:ar-0911/saswatch.git` works too.)
 
-```bash
-cd ~/code
-git clone saswatch.bundle saswatch
-cd saswatch
-# Later, once the empty private GitHub repo exists:
-git remote set-url origin git@github.com:ar-0911/saswatch.git
-git push -u origin main
-```
+### B.4 First open in Android Studio
+
+1. **File → Open** → choose `~/code/saswatch` → **Trust Project**.
+2. Wait for **Gradle sync** to finish (progress bar bottom right; the first one downloads Gradle and libraries and can take 5–10 minutes). It also creates `local.properties` with your SDK path.
+3. If it offers to **upgrade the Android Gradle Plugin (AGP)**, click **Don't ask again for this project** / dismiss it for now. We'll do that upgrade deliberately (it's tied to moving to API 37), so a first failure is easy to tell apart from an upgrade failure.
+4. If sync fails, copy the first red error line and send it over.
 
 ---
 
@@ -143,7 +145,7 @@ How this works, in networking terms: `adb` on your Mac opens a **TCP connection 
 
 Settings → **Connections** → **Wi‑Fi** → on → pick your home network → enter the password (the on‑watch keyboard is fiddly but works).
 
-If the Wi‑Fi screen offers **Always on** (instead of "Auto"), pick it while you're developing. With no phone connected the watch may already prefer Wi‑Fi, but this stops it dropping the connection mid‑install. [UNVERIFIED: exact label on One UI 8 Watch.]
+If the Wi‑Fi screen offers **Always on** (instead of "Auto"), pick it while you're developing. With no phone connected the watch may already prefer Wi‑Fi, but this stops it dropping the connection mid‑install. [UNVERIFIED: exact label on One UI Watch 9.]
 
 ### C.2 Enable developer options
 
@@ -187,6 +189,8 @@ Tips:
 
 ```bash
 cd ~/code/saswatch
+adb connect 192.168.29.195:<port>   # your watch's IP; the port changes on every reconnect
+./gradlew installDebug              # build the debug APK and install it on the connected watch
 make run       # builds the APK, installs it, and launches it on the watch
 make logs      # in a second tab: streams the app's log lines
 ```
@@ -207,15 +211,15 @@ If Gradle says **"SDK location not found"**: create `local.properties` in the re
 ### Option 2: from Android Studio
 
 1. **File → Open** → choose the `saswatch` folder. Wait for "Gradle sync" to finish (bottom status bar).
-2. If it offers to **upgrade the Android Gradle Plugin**, that's fine. Accept it and commit that change on its own.
+2. If it offers to **upgrade the Android Gradle Plugin**, dismiss it for now (see B.4).
 3. In the device dropdown at the top, pick your watch (it appears once `adb connect` has worked).
 4. Click the green **Run ▶** button.
 
 ### What success looks like
 
-- The watch shows a black screen with the time at the top, **"saswatch"**, **"Phase 0: hello, wrist"**, and your watch's model code and API level (expected **API 36** for Wear OS 6 [UNVERIFIED: confirm the number you see]).
+- The watch shows a black screen with the time at the top, **"saswatch"**, **"Phase 0: hello, wrist"**, and your watch's model code and API level (expected **API 37**: the watch reports Wear OS 7 / One UI Watch 9, SDK 37).
 - `make logs` prints something like:
-  `I saswatch: Hello from saswatch on SM-L5xx, Android API 36`
+  `I saswatch: Hello from saswatch on SM-L5xx, Android API 37`
 - The app appears in the watch's app list as **saswatch** with a teal "S" icon.
 
 ---
@@ -248,7 +252,7 @@ You can also read the level on the watch (swipe down from the watch face). Witho
 | `adb devices` shows `unauthorized` | You missed the "Allow debugging?" prompt | `adb disconnect`, then `adb connect` again and accept on the watch. |
 | `adb devices` shows `offline` | Watch Wi‑Fi went to sleep | Wake the watch, put it on the charger, `adb connect` again. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | An older copy was signed with a different key (e.g. built on another machine) | `make uninstall`, then `make install`. |
-| Gradle: "Unsupported class file major version" or Java errors | Wrong Java version | Check the `JAVA_HOME` line in B.2, open a new terminal. |
+| Gradle: "Unsupported class file major version" or Java errors | Gradle is running on a Java that's too new (24+) or too old (<17) | Set Gradle JDK to 17 or 21 (see B.2) and check `JAVA_HOME`, then open a new terminal. |
 | Developer options vanished after a reset | Expected | Repeat C.2. |
 
 ---

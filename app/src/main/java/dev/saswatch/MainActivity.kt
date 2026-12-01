@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             HelloScreen(
                 model = Build.MODEL,               // the watch's model code, e.g. "SM-L5xx"
-                apiLevel = Build.VERSION.SDK_INT,  // e.g. 36 on Wear OS 6
+                apiLevel = Build.VERSION.SDK_INT,  // e.g. 37 on the Watch8 Classic (Wear OS 7)
             )
         }
     }
