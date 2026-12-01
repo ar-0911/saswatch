@@ -12,7 +12,11 @@ android {
     namespace = "dev.saswatch"
 
     // Which Android API level we compile against (35 = Android 15).
-    // Wear OS 6 is based on Android 16 (API 36). Compiling against 35 still runs fine on it.
+    // The real watch runs Wear OS 7 / One UI Watch 9 = API 37 (checked with adb, 1 Dec 2026).
+    // We deliberately stay on 35: Android runs apps built for older API levels on newer
+    // devices (like an old client talking to a newer, backwards-compatible server API).
+    // Raising this to 37 also means upgrading AGP/Gradle/Kotlin together, which we can't
+    // test from the cloud. Do that as its own small change once the Mac build works.
     compileSdk = 35
 
     defaultConfig {
@@ -20,9 +24,11 @@ android {
         // installed, or Android treats it as a different app.
         applicationId = "dev.saswatch"
 
-        // Oldest Wear OS we support. 30 = Wear OS 3, plenty for the Watch8 (Wear OS 6).
+        // Oldest Wear OS we support. 30 = Wear OS 3, well below the Watch8 (API 37).
         minSdk = 30
         // The API level whose behaviour rules we opt into (background limits, permissions).
+        // 35 on an API 37 watch is fine for sideloading. The Play Store's "must target a
+        // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
         versionCode = 1          // integer, bump on every build you want to "upgrade" over

@@ -37,8 +37,8 @@ Kotlin source + resources + manifest
 ### Key settings in `app/build.gradle.kts`
 
 - `applicationId = "dev.saswatch"`: the app's unique identity on the device, like a DNS name. If it changes, Android sees a brand-new app.
-- `minSdk = 30`: oldest Android version allowed (30 = Wear OS 3). The Watch8 runs Wear OS 6.
-- `compileSdk` / `targetSdk = 35`: the API we compile against, and whose behaviour rules we opt into. Wear OS 6 is API 36 [UNVERIFIED: the hello screen will show the real number]. Targeting 35 still runs fine on 36.
+- `minSdk = 30`: oldest Android version allowed (30 = Wear OS 3). The Watch8 Classic runs Wear OS 7 (API 37).
+- `compileSdk` / `targetSdk = 35`: the API we compile against, and whose behaviour rules we opt into. The watch is API 37 (confirmed with `adb shell getprop ro.build.version.sdk`, 1 Dec 2026). Apps targeting 35 install and run on 37; Android keeps older apps working on newer versions. [UNVERIFIED: no API 37 behaviour change affects this hello world app; the first install on the watch will confirm it.]
 - `versionCode`: an integer the OS uses to decide "is this an upgrade?". We'll bump it when it matters.
 
 ## App files

@@ -1,6 +1,6 @@
 # saswatch
 
-Make a **Samsung Galaxy Watch8 Classic** (Wear OS 6) work with an **iPhone 18 Pro** (iOS 27): notifications, calls, media control, and later health data into Apple Health. No paid third‑party app, no App Store, sideload only.
+Make a **Samsung Galaxy Watch8 Classic** (Wear OS 7 / One UI Watch 9, API 37) work with an **iPhone 18 Pro** (iOS 27): notifications, calls, media control, and later health data into Apple Health. No paid third‑party app, no App Store, sideload only.
 
 Personal project, built for fun and learning. Claude writes most of the code and explains it. Adi reviews, runs and tests on real hardware.
 
@@ -98,19 +98,35 @@ saswatch/
         └── res/
 ```
 
-## Quick start (once Phase 0 setup is done)
+## Quick start
+
+First time on a new Mac: follow [docs/phase0-setup.md](docs/phase0-setup.md) Part B (install Android Studio, clone, first sync). Short version:
 
 ```bash
-adb connect <watch-ip>:<port>   # from the watch's Wireless debugging screen
-make run                         # build, install, launch on the watch
-make logs                        # stream the app's logs
+brew install --cask android-studio      # then open it once: Standard setup, accept licences
+git clone https://github.com/ar-0911/saswatch.git ~/code/saswatch
+# Android Studio → File → Open → ~/code/saswatch → wait for "Gradle sync" to finish
 ```
+
+Every time after that:
+
+```bash
+cd ~/code/saswatch
+adb connect 192.168.29.195:<port>   # port from the watch's Wireless debugging screen; it changes every reconnect
+./gradlew installDebug               # build + install on the watch (same as: make install)
+make run                             # build, install, and launch
+make logs                            # stream the app's logs
+```
+
+### Build targets (why API 35 on an API 37 watch)
+
+The watch runs **API 37** (Wear OS 7). The app compiles and targets **API 35** on purpose: Android runs apps built for older API levels on newer devices, and the pinned toolchain (AGP 8.7.3, Gradle 8.11.1, Kotlin 2.0.21) is a known-good set for 35. Moving to 37 means upgrading that whole set together, as its own change, after the first build works on the Mac. [UNVERIFIED: this setup has not been built yet. Claude's cloud environment can't reach Google's Maven repo, so the first real build happens on the Mac.]
 
 ## Hardware
 
 | Device | Role |
 |---|---|
-| Galaxy Watch8 Classic 46mm, Bluetooth, Wear OS 6 | Runs our app |
+| Galaxy Watch8 Classic 46mm, Bluetooth, Wear OS 7 / One UI Watch 9 (API 37) | Runs our app |
 | iPhone 18 Pro, iOS 27 | Notification/media source (built‑in ANCS/AMS); Phase 4 iOS app |
 | Mac | Development machine (Android Studio; Xcode from Phase 4) |
 | Galaxy F41, Android 12 | Phase 4 at‑home health hub; watch setup if reset |
