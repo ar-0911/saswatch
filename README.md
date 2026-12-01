@@ -4,7 +4,7 @@ Make a **Samsung Galaxy Watch8 Classic** (Wear OS 7 / One UI Watch 9, API 37) wo
 
 Personal project, built for fun and learning. Claude writes most of the code and explains it. Adi reviews, runs and tests on real hardware.
 
-> **Status:** Phase 0 (setup + hello world). Start with [docs/phase0-setup.md](docs/phase0-setup.md).
+> **Status (2 Dec 2026):** Phase 0 done. Phases 1a–3 code written and compiling, **not yet tested with the iPhone**: follow [docs/phase1-3-test.md](docs/phase1-3-test.md). Phase 4 is a plan: [docs/phase4-plan.md](docs/phase4-plan.md). New Mac? Start with [docs/phase0-setup.md](docs/phase0-setup.md).
 
 ---
 
@@ -40,12 +40,12 @@ So for Phases 1–3 the **iPhone needs no app**. Our Wear OS app on the watch is
 
 | Phase | Deliverable | Done when… | Status |
 |---|---|---|---|
-| **0. Setup** | Dev environment + hello world sideloaded to the watch | `adb devices` lists the watch and the app launches | 🔨 in progress |
-| **1a. Spike** | Decide how the connection starts (Plan A vs B), bond with the iPhone, read ANCS | One iPhone notification is logged on the watch | ⏳ |
-| **1b. Notifications + calls** | Native Wear OS notifications from ANCS, dismiss, answer/decline calls | A WhatsApp message and a call are handled from the watch | ⏳ |
-| **2. Media** | AMS now‑playing screen + controls | Spotify on the iPhone is controllable from the watch | ⏳ |
-| **3. Reliability** | Foreground service, auto‑reconnect, battery tuning, start on boot | Survives a day of normal use | ⏳ |
-| **4a. Health → Apple Health** | HR, steps, calories, workouts | Data appears in Apple Health | ⏳ |
+| **0. Setup** | Dev environment + hello world sideloaded to the watch | `adb devices` lists the watch and the app launches | ✅ 1 Dec 2026 |
+| **1a. Spike** | Decide how the connection starts (Plan A vs B), bond with the iPhone, read ANCS | One iPhone notification is logged on the watch | 🧪 coded, untested |
+| **1b. Notifications + calls** | Native Wear OS notifications from ANCS, dismiss, answer/decline calls | A WhatsApp message and a call are handled from the watch | 🧪 coded, untested |
+| **2. Media** | AMS now‑playing screen + controls | Spotify on the iPhone is controllable from the watch | 🧪 coded, untested |
+| **3. Reliability** | Foreground service, auto‑reconnect, battery tuning, start on boot | Survives a day of normal use | 🧪 coded, untested |
+| **4a. Health → Apple Health** | HR, steps, calories, workouts | Data appears in Apple Health | 📝 [plan](docs/phase4-plan.md) |
 | **4b. HRV + stress score** | HRV to Apple Health + our stress score | Score shows on the iPhone | ⏳ |
 | **4c. Sleep** | Sleep sessions/stages → Apple Health | Last night appears in Apple Health | ⏳ |
 | **4d. Readiness score** | Energy Score‑like widget | Daily score widget on the iPhone | ⏳ |
@@ -74,6 +74,8 @@ So for Phases 1–3 the **iPhone needs no app**. Our Wear OS app on the watch is
 | 1 Dec 2026 | **Battery drain must be measured**, not guessed. Phase 0 records a baseline day ([setup guide, Part E](docs/phase0-setup.md#part-e-record-a-battery-baseline)); Phases 1–3 compare against it. No fixed budget yet. |
 | 1 Dec 2026 | Watch factory reset is acceptable. Note: after a reset the watch needs an **Android phone (the F41)** to finish setup, so the guide recommends **not** resetting if the watch still works. |
 | 1 Dec 2026 | Galaxy F41 is only needed for Phase 4 (unless the watch is reset). |
+| 1 Dec 2026 | Build stays on compile/target SDK 35 (runs on the API 37 watch); minSdk raised to 33 in Phase 1a. Toolchain needs **Java 21** on the Mac. |
+| 1 Dec 2026 | Adi asked for Phases 1a–3 to be built overnight. Defaults used: Start button asks for permissions; calls get Answer/Decline; messages get "Clear on iPhone"; swiping on the watch only clears the watch; allowlist defaults Phone/WhatsApp/Slack/Gmail, new apps off. |
 
 ---
 
@@ -85,7 +87,10 @@ saswatch/
 ├── Makefile                      ← make build | install | run | logs | battery
 ├── docs/
 │   ├── phase0-setup.md           ← Mac + watch setup, factory reset, adb over Wi-Fi
-│   └── hello-world-explained.md  ← every file in this repo explained
+│   ├── hello-world-explained.md  ← the build files explained
+│   ├── phase1-3-test.md          ← how to test pairing, notifications, media, reconnect
+│   ├── how-the-bridge-works.md   ← the Kotlin files for Phases 1–3 explained
+│   └── phase4-plan.md            ← health data plan + open questions
 ├── settings.gradle.kts           ← which modules exist, where libraries come from
 ├── build.gradle.kts              ← plugin versions for all modules
 ├── gradle/libs.versions.toml     ← pinned dependency versions
@@ -94,7 +99,14 @@ saswatch/
     ├── build.gradle.kts
     └── src/main/
         ├── AndroidManifest.xml
-        ├── java/dev/saswatch/MainActivity.kt
+        ├── java/dev/saswatch/
+        │   ├── MainActivity.kt        ← the screen: Start/Stop, media, allowlist, log
+        │   ├── BleBridgeService.kt    ← the Bluetooth daemon (advertise, pair, connect, reconnect)
+        │   ├── NotificationPoster.kt  ← iPhone notification → watch notification
+        │   ├── Allowlist.kt           ← which iPhone apps may notify
+        │   ├── BootReceiver.kt        ← start on boot
+        │   ├── BridgeLog.kt           ← logging to logcat + on-screen
+        │   └── ble/                   ← ANCS, AMS, GATT queue (the protocol code)
         └── res/
 ```
 
