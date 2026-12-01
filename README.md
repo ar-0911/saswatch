@@ -104,6 +104,7 @@ First time on a new Mac: follow [docs/phase0-setup.md](docs/phase0-setup.md) Par
 
 ```bash
 brew install --cask android-studio      # then open it once: Standard setup, accept licences
+brew install --cask temurin@21          # the build needs Java 21; Studio bundles 25, which Gradle 8.11.1 can't run on
 git clone https://github.com/ar-0911/saswatch.git ~/code/saswatch
 # Android Studio → File → Open → ~/code/saswatch → wait for "Gradle sync" to finish
 ```
@@ -120,7 +121,7 @@ make logs                            # stream the app's logs
 
 ### Build targets (why API 35 on an API 37 watch)
 
-The watch runs **API 37** (Wear OS 7). The app compiles and targets **API 35** on purpose: Android runs apps built for older API levels on newer devices, and the pinned toolchain (AGP 8.7.3, Gradle 8.11.1, Kotlin 2.0.21) is a known-good set for 35. Moving to 37 means upgrading that whole set together, as its own change, after the first build works on the Mac. [UNVERIFIED: this setup has not been built yet. Claude's cloud environment can't reach Google's Maven repo, so the first real build happens on the Mac.]
+The watch runs **API 37** (Wear OS 7). The app compiles and targets **API 35** on purpose: Android runs apps built for older API levels on newer devices, and the pinned toolchain (AGP 8.7.3, Gradle 8.11.1, Kotlin 2.0.21) is a known-good set for 35. **Verified 1 Dec 2026:** built on the Mac with Java 21 and installed on the watch (reported as `SM-L500 - 17`, i.e. Android 17 / API 37). Moving to 37 means upgrading that whole set together, as its own change. That upgrade would also let the build run on Java 25.
 
 ## Hardware
 

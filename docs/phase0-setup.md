@@ -78,12 +78,21 @@ Glossary for the next steps:
 
 ### B.1 Install Android Studio
 
+If you don't have Homebrew yet, get it from https://brew.sh. Then:
+
 ```bash
-# If you don't have Homebrew yet: https://brew.sh
 brew install --cask android-studio
 ```
 
-1. Open **Android Studio**. Choose **Standard** setup and accept the licences. It downloads the SDK (a few GB) into `~/Library/Android/sdk`.
+```bash
+brew install --cask temurin@21
+```
+
+Why the second one: the current Android Studio bundles **Java 25**, but the Gradle version we pin (8.11.1) only runs on Java 17–23. Java 21 sits next to it and the build uses that. (Checked on Adi's Mac, 1 Dec 2026.)
+
+Tip: macOS zsh doesn't treat `#` as a comment when you paste commands. Run `echo 'setopt interactivecomments' >> ~/.zshrc` once so the commented commands in this guide paste cleanly.
+
+1. Open **Android Studio**. Choose **Standard** setup and accept the licences. It downloads the SDK (a few GB) into `~/Library/Android/sdk`. If `ls ~/Library/Android/sdk` says "No such file or directory" afterwards, the SDK wasn't downloaded: open **Settings → Languages & Frameworks → Android SDK**, click **Edit** next to the location, keep `~/Library/Android/sdk`, and let it download.
 2. When it finishes, on the welcome screen open **More Actions → SDK Manager**:
    - **SDK Platforms** tab: tick **Android 15 (API 35)**. That's what the app compiles against, even though the watch itself runs API 37 (Wear OS 7). You don't need the API 37 platform yet. (If you skip this, Gradle sync will usually offer to download it for you.)
    - **SDK Tools** tab: make sure **Android SDK Platform-Tools** and **Android SDK Build-Tools** are ticked.
@@ -98,18 +107,21 @@ Add these lines to `~/.zshrc`, then run `source ~/.zshrc`:
 ```bash
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
-# Use the Java runtime that ships inside Android Studio, so ./gradlew works from Terminal too
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+# Build with Java 21 (not Android Studio's bundled Java 25, which Gradle 8.11.1 can't run on)
+export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+# Make Java use IPv4. Without this, the Gradle download timed out on Adi's home network
+# (curl worked fine; root cause [UNVERIFIED])
+export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
 ```
 
 Check:
 
 ```bash
 adb version      # should print "Android Debug Bridge version 1.0.41" or similar
-java -version    # should print 17 or 21
+java -version    # should print 21
 ```
 
-If `java -version` prints **24 or higher**, the Gradle version we pin (8.11.1) can't run on it. Point Gradle at a 17 or 21 JDK instead: in Android Studio, **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK** → pick a 17 or 21 entry (or "Download JDK…" → version 21), and set `JAVA_HOME` to the same JDK for Terminal builds. [UNVERIFIED: which Java version the Android Studio you download today bundles.]
+Android Studio needs the same setting. When you first open the project it shows **"Please Select Gradle JVM… incompatible with the Gradle JVM version 25"**: click **Use JVM 21**. (Or: **Settings → Build, Execution, Deployment → Build Tools → Gradle** → Gradle JVM / JVM criteria → **21**.) If a Terminal build fails with just `25.0.4.1` as the error, `JAVA_HOME` is still on 25: fix it, then run `./gradlew --stop` so the background build server restarts on 21.
 
 ### B.3 Get the code
 
@@ -178,7 +190,9 @@ adb devices -l
 If the watch shows **"Allow debugging?"**, tick "Always allow from this computer" and tap OK.
 
 Tips:
-- The watch aggressively turns Wi‑Fi off to save battery. Keep it **on the charger** while developing, or keep the Wireless debugging screen open.
+- The watch aggressively turns Wi‑Fi off to save battery, and charging alone does **not** keep it awake. Put it on the charger **and** turn on stay-awake, either in Developer options (**Stay awake when charging**) or from the Mac once connected: `adb shell settings put global stay_on_while_plugged_in 7` (use `0` to undo).
+- Don't know the current port? `adb mdns services` lists the watch's pairing and connect ports (the `_adb-tls-connect` line is the one for `adb connect`). Right after `adb pair`, adb often connects by itself: check `adb devices -l`.
+- If the watch dropped off and won't reconnect, you may need to pair again (Pair new device → `adb pair`).
 - Pairing is remembered (the Mac's key lives in `~/.android/adbkey`). Next time you only need step 2, with the current port.
 
 ---
@@ -252,7 +266,9 @@ You can also read the level on the watch (swipe down from the watch face). Witho
 | `adb devices` shows `unauthorized` | You missed the "Allow debugging?" prompt | `adb disconnect`, then `adb connect` again and accept on the watch. |
 | `adb devices` shows `offline` | Watch Wi‑Fi went to sleep | Wake the watch, put it on the charger, `adb connect` again. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | An older copy was signed with a different key (e.g. built on another machine) | `make uninstall`, then `make install`. |
-| Gradle: "Unsupported class file major version" or Java errors | Gradle is running on a Java that's too new (24+) or too old (<17) | Set Gradle JDK to 17 or 21 (see B.2) and check `JAVA_HOME`, then open a new terminal. |
+| Gradle: "Unsupported class file major version", or the error is just `25.0.x` | Gradle is running on Java 25 (Android Studio's bundled one) | Set `JAVA_HOME` to 21 (see B.2), `./gradlew --stop`, retry. In Studio: Use JVM 21. |
+| `Downloading … gradle-8.11.1-bin.zip failed: timeout` | Java can't reach the download host on this network | `export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"` and retry; if it still fails, use a phone hotspot once (it's cached after). |
+| `:app:installDebug` → "No connected devices!" | The watch slept during the build and dropped off adb | Wake it, reconnect (see C.4 tips), turn on stay-awake, rerun. The build part is cached, so it takes seconds. |
 | Developer options vanished after a reset | Expected | Repeat C.2. |
 
 ---
