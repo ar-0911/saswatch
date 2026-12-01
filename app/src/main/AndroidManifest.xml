@@ -2,13 +2,29 @@
 <!--
   AndroidManifest.xml — the app's "service definition" that the OS reads at install time.
   Analogy: a Kubernetes manifest. It declares what the app is, what entry points it
-  exposes, and (in later phases) which permissions it needs, e.g. Bluetooth.
-  Phase 0 asks for NO permissions.
+  exposes, and which permissions it needs.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- "This app is for watches." Stops it being treated as a phone app. -->
     <uses-feature android:name="android.hardware.type.watch" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+
+    <!--
+      Permissions, like IAM actions. The first two are "runtime" permissions:
+      declaring them here isn't enough, the user must also tap Allow on the watch
+      (the app asks when you tap Start).
+        ADVERTISE: broadcast "I'm here" so the iPhone can find us.
+        CONNECT:   talk to a paired device (pairing, reading ANCS).
+      We never *scan* for devices, so no location-style permission is needed.
+    -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Show iPhone notifications on the watch (runtime permission too). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Run a long-lived background service for a connected device. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <application
         android:allowBackup="false"
@@ -40,5 +56,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          The Bluetooth bridge daemon. exported=false: only our own app can start it
+          (like binding a port to localhost only). foregroundServiceType tells Android
+          what kind of long-running work this is.
+        -->
+        <service
+            android:name=".BleBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

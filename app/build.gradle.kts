@@ -24,15 +24,17 @@ android {
         // installed, or Android treats it as a different app.
         applicationId = "dev.saswatch"
 
-        // Oldest Wear OS we support. 30 = Wear OS 3, well below the Watch8 (API 37).
-        minSdk = 30
+        // Oldest Android version we support. 33 = Android 13 / Wear OS 4. Raised from 30 in
+        // Phase 1a: the Bluetooth APIs we use got simpler, safer versions in 33, and the only
+        // device this ever runs on is the Watch8 Classic (API 37).
+        minSdk = 33
         // The API level whose behaviour rules we opt into (background limits, permissions).
         // 35 on an API 37 watch is fine for sideloading. The Play Store's "must target a
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 1          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.0.1-phase0"
+        versionCode = 2          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.1.0-phase1a"
     }
 
     buildTypes {
@@ -67,4 +69,10 @@ dependencies {
 
     implementation(libs.wear.compose.material)
     implementation(libs.wear.compose.foundation)
+
+    // Coroutines/Flow: how the Bluetooth service publishes its state to the screen.
+    implementation(libs.kotlinx.coroutines.android)
+
+    // Unit tests that run on the Mac (no watch): ./gradlew testDebugUnitTest
+    testImplementation(libs.junit)
 }
