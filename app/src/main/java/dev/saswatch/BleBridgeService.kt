@@ -404,6 +404,7 @@ class BleBridgeService : Service() {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     BridgeLog.status("Connected to iPhone")
                     reconnectAttempts = 0
+                    discoverAttempts = 0
                     // Connected: no need to keep shouting "I'm here".
                     stopAdvertising()
                     // Bigger packets = fewer round-trips for long messages.
