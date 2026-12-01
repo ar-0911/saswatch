@@ -117,14 +117,14 @@ class AmsClient(private val queue: GattOpQueue) {
 
     fun onCharacteristicChanged(uuid: UUID, value: ByteArray): Boolean {
         when (uuid) {
-            Ams.ENTITY_UPDATE -> Ams.parseUpdate(value)?.let(::apply)
+            Ams.ENTITY_UPDATE -> Ams.parseUpdate(value)?.let(::applyUpdate)
             Ams.REMOTE_COMMAND -> BridgeLog.i("AMS: iPhone supports commands ${value.map { it.u() }}")
             else -> return false
         }
         return true
     }
 
-    private fun apply(u: Ams.Update) {
+    private fun applyUpdate(u: Ams.Update) {
         state.update { s ->
             when (u.entity to u.attribute) {
                 Ams.ENTITY_PLAYER to Ams.PLAYER_NAME -> s.copy(player = u.value)
