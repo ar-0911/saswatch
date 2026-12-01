@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AndroidManifest.xml — the app's "service definition" that the OS reads at install time.
+  Analogy: a Kubernetes manifest. It declares what the app is, what entry points it
+  exposes, and (in later phases) which permissions it needs, e.g. Bluetooth.
+  Phase 0 asks for NO permissions.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- "This app is for watches." Stops it being treated as a phone app. -->
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <!--
+          "Standalone" = works without a companion app on a phone. True for us:
+          there is no Android phone, and on the iPhone we use iOS's built-in
+          Bluetooth services (ANCS/AMS) instead of a companion app.
+        -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <!--
+          The one screen of the app. The intent-filter is like a listener rule:
+          "show me in the app launcher, and start me when tapped".
+          exported=true lets the launcher (another app) start it.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

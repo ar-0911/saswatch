@@ -1,0 +1,21 @@
+# Gradle / build output
+.gradle/
+build/
+**/build/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.cxx/
+captures/
+
+# Machine-specific: path to your Android SDK. Android Studio creates this.
+local.properties
+
+# Signing keys (never commit)
+*.jks
+*.keystore
+
+# macOS
+.DS_Store

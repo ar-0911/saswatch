@@ -1,0 +1,28 @@
+# Version catalog: every external dependency and its pinned version, in one place.
+# Analogy: a lockfile-ish "versions.tf" with required_providers pinned.
+# Android Studio may offer to bump these. Accepting is usually fine, but do it
+# in its own commit so a broken build is easy to bisect.
+
+[versions]
+agp = "8.7.3"                 # Android Gradle Plugin (needs Gradle 8.9+, we use 8.11.1)
+kotlin = "2.0.21"
+composeBom = "2024.12.01"     # Bill of Materials: pins all core Compose libs to compatible versions
+wearCompose = "1.4.0"         # Wear OS flavoured Compose (round-screen widgets)
+activityCompose = "1.9.3"
+coreKtx = "1.15.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+compose-ui = { group = "androidx.compose.ui", name = "ui" }
+compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+wear-compose-material = { group = "androidx.wear.compose", name = "compose-material", version.ref = "wearCompose" }
+wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
