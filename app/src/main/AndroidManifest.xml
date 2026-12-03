@@ -61,6 +61,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Full message reader (opened by tapping an iPhone notification). -->
+        <activity
+            android:name=".MessageActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+
         <!-- Full-screen incoming call (opened by the call notification, not the launcher). -->
         <activity
             android:name=".CallActivity"

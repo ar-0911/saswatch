@@ -33,8 +33,8 @@ android {
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 4          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.4.0-polish"
+        versionCode = 5          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.4.1-reader"
     }
 
     buildTypes {

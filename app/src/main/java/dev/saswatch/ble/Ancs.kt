@@ -77,9 +77,9 @@ object Ancs {
     /** The attributes we ask for, with max lengths (bytes). Order matters for parsing. */
     val REQUESTED_ATTRIBUTES: List<Pair<Int, Int?>> = listOf(
         ATTR_APP_IDENTIFIER to null,
-        ATTR_TITLE to 64,
-        ATTR_SUBTITLE to 64,
-        ATTR_MESSAGE to 300,
+        ATTR_TITLE to 128,
+        ATTR_SUBTITLE to 200,
+        ATTR_MESSAGE to 2000, // bytes; iOS itself may send less (e.g. an email preview, not the whole body)
         ATTR_POSITIVE_ACTION_LABEL to null,
         ATTR_NEGATIVE_ACTION_LABEL to null,
     )

@@ -41,7 +41,7 @@ class AncsClient(
     private var inFlight: Ancs.Event? = null
     private var preExistingSeen = 0
 
-    /** If an answer never completes, give up after 4 s and move on. */
+    /** If an answer never completes, give up after 8 s and move on. */
     private val fetchTimeout = Runnable {
         BridgeLog.w("ANCS: no full answer for ${inFlight?.uid}, skipping")
         inFlight = null
@@ -160,6 +160,6 @@ class AncsClient(
         inFlight = e
         assembler.reset()
         queue.write(g, cp, Ancs.getAttributesCommand(e.uid), "ANCS get uid=${e.uid}")
-        handler.postDelayed(fetchTimeout, 4_000)
+        handler.postDelayed(fetchTimeout, 8_000)
     }
 }

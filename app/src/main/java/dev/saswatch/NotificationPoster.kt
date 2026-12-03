@@ -91,6 +91,13 @@ class NotificationPoster(private val context: Context) {
             .setAutoCancel(true)
             .setSilent(e.isSilent || e.eventId == Ancs.EVENT_MODIFIED)
 
+        // Tap the notification: open the full message in our reader.
+        b.setContentIntent(
+            PendingIntent.getActivity(
+                context, n.uid.toInt(), MessageActivity.intent(context, n, style, e.hasNegativeAction),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
         if (e.hasPositiveAction && n.positiveLabel.isNotBlank()) {
             b.addAction(0, n.positiveLabel, actionIntent(n.uid, Ancs.ACTION_POSITIVE))
         }
