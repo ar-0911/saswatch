@@ -1,6 +1,8 @@
 // app/build.gradle.kts — how to build the watch app itself.
 // Analogy: this is the Dockerfile + build args for one service.
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)   // "this module produces an installable APK"
     alias(libs.plugins.kotlin.android)         // compile Kotlin for Android
@@ -39,7 +41,7 @@ android {
         // Phase 4: where the watch uploads health data when away from the iPhone.
         // Read from local.properties (git-ignored, like a .env file), so the token
         // never lands in the repo. Missing = no Cloudflare uploads, Bluetooth only.
-        val local = java.util.Properties().apply {
+        val local = Properties().apply {
             rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
         }
         buildConfigField("String", "RELAY_URL", "\"${local.getProperty("saswatch.relayUrl", "")}\"")
