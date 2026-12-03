@@ -5,14 +5,15 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Phase 3: start the bridge when the watch boots, like `systemctl enable`.
+ * Phase 3: start the bridge when the watch boots or the app is updated, like `systemctl enable`.
  * Only if you left it running (tapped Start, not Stop) before the reboot.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // Boot, or this app was just updated (installDebug kills the running service).
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (!BleBridgeService.isEnabled(context)) return
-        BridgeLog.i("Boot: starting bridge")
+        BridgeLog.i("${intent.action?.substringAfterLast('.')}: starting bridge")
         try {
             BleBridgeService.start(context)
         } catch (e: Exception) {
