@@ -33,8 +33,8 @@ android {
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 5          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.4.1-reader"
+        versionCode = 6          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.5.0-health"
     }
 
     buildTypes {
@@ -72,6 +72,12 @@ dependencies {
 
     // Coroutines/Flow: how the Bluetooth service publishes its state to the screen.
     implementation(libs.kotlinx.coroutines.android)
+
+    // Phase 4: health data (Health Services) + background upload (WorkManager).
+    implementation(libs.health.services)
+    implementation(libs.work.runtime)
+    implementation(libs.guava)
+    implementation(libs.kotlinx.coroutines.guava)
 
     // Unit tests that run on the Mac (no watch): ./gradlew testDebugUnitTest
     testImplementation(libs.junit)

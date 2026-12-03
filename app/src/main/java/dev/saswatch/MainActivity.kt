@@ -32,6 +32,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.wear.compose.material.CompactChip
 import dev.saswatch.ble.Ams
 import dev.saswatch.ble.AmsClient
+import dev.saswatch.health.HealthBuffer
+import dev.saswatch.health.HealthSync
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
 /** Runtime permissions the bridge needs. Asked for together, once, when you tap Start. */
 val BRIDGE_PERMISSIONS = arrayOf(
@@ -71,6 +78,23 @@ fun BridgeScreen() {
         val btOk = result[Manifest.permission.BLUETOOTH_ADVERTISE] == true &&
             result[Manifest.permission.BLUETOOTH_CONNECT] == true
         if (btOk) BleBridgeService.start(context) else BridgeLog.w("Bluetooth permission denied")
+    }
+
+    // ---- Phase 4: health permissions. Android makes you ask for "background" body
+    // sensors in a second step, after the normal one is granted.
+    val scope = rememberCoroutineScope()
+    var healthCount by remember { mutableIntStateOf(HealthBuffer.count(context)) }
+    val askBackgroundSensors = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) BridgeLog.w("Background heart rate not allowed: data only while the app is open")
+        scope.launch { runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) } }
+    }
+    val askHealth = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result.values.all { it }) askBackgroundSensors.launch(Manifest.permission.BODY_SENSORS_BACKGROUND)
+        else BridgeLog.w("Health permissions denied")
     }
 
     MaterialTheme {
@@ -132,6 +156,23 @@ fun BridgeScreen() {
                         CompactChip(onClick = { AmsClient.send(Ams.CMD_VOLUME_UP) }, label = { Text("Vol +") })
                     }
                 }
+            }
+            // ---- Phase 4: health data collection
+            item {
+                Chip(
+                    onClick = {
+                        healthCount = HealthBuffer.count(context)
+                        if (HealthSync.hasPermissions(context)) {
+                            askBackgroundSensors.launch(Manifest.permission.BODY_SENSORS_BACKGROUND)
+                        } else {
+                            askHealth.launch(HealthSync.PERMISSIONS)
+                        }
+                    },
+                    label = { Text("Health data") },
+                    secondaryLabel = { Text("$healthCount samples waiting · tap to turn on") },
+                    colors = ChipDefaults.secondaryChipColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             // ---- Phase 1b: which iPhone apps may notify the watch
             item { Text("Notify me from", style = MaterialTheme.typography.caption2, color = Color.Gray) }

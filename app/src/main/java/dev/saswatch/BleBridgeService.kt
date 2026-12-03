@@ -32,6 +32,7 @@ import android.os.ParcelUuid
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.saswatch.ble.Ams
+import kotlinx.coroutines.launch
 import dev.saswatch.ble.AmsClient
 import dev.saswatch.ble.Ancs
 import dev.saswatch.ble.AncsClient
@@ -148,6 +149,13 @@ class BleBridgeService : Service() {
     // ---------------------------------------------------------------- lifecycle
 
     private fun startUp() {
+        // Phase 4: Health Services forgets our registration after a reboot/reinstall. Re-register.
+        if (dev.saswatch.health.HealthSync.hasPermissions(this)) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                runCatching { dev.saswatch.health.HealthSync.enable(this@BleBridgeService) }
+                    .onFailure { BridgeLog.w("Health: re-register failed: ${it.message}") }
+            }
+        }
         ContextCompat.registerReceiver(
             this, bondReceiver,
             IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),

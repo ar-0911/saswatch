@@ -6,6 +6,11 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Phase 4: lets us talk to Wear OS Health Services. -->
+    <queries>
+        <package android:name="com.google.android.wearable.healthservices" />
+    </queries>
+
     <!-- "This app is for watches." Stops it being treated as a phone app. -->
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
@@ -29,6 +34,14 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Incoming calls open a full-screen ringing screen over the watch face. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Phase 4: health data. Heart rate (BODY_SENSORS, plus _BACKGROUND to keep
+         collecting while the app isn't open), steps (ACTIVITY_RECOGNITION), and
+         Wi-Fi upload (INTERNET). -->
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.BODY_SENSORS_BACKGROUND" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"
@@ -87,6 +100,13 @@
             android:name=".BleBridgeService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Phase 4: Health Services delivers background heart rate / steps / calories here.
+             Only Health Services may bind to it (the permission attribute). -->
+        <service
+            android:name=".health.PassiveDataService"
+            android:exported="true"
+            android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
 
         <!-- Phase 3: restart the bridge after a reboot or an app update (only if it was left on). -->
         <receiver
