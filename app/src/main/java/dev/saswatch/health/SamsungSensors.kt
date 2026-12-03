@@ -1,0 +1,179 @@
+package dev.saswatch.health
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import dev.saswatch.BridgeLog
+import com.samsung.android.service.health.tracking.ConnectionListener
+import com.samsung.android.service.health.tracking.HealthTracker
+import com.samsung.android.service.health.tracking.HealthTrackerException
+import com.samsung.android.service.health.tracking.HealthTrackingService
+import com.samsung.android.service.health.tracking.data.DataPoint
+import com.samsung.android.service.health.tracking.data.HealthTrackerType
+import com.samsung.android.service.health.tracking.data.ValueKey
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.sqrt
+
+/**
+ * Phase 4c (experimental): Samsung's own sensor kit, for what Health Services
+ * doesn't give us on this watch: beat-to-beat intervals (HRV), skin conductance
+ * (EDA, a stress signal) and skin temperature. Needs "Developer mode" on in
+ * Settings > Apps > Health Sensor Service, or connecting fails.
+ *
+ * The SDK pushes data many times a minute. Storing every beat would fill the
+ * buffer in hours, so we roll it up into one record per minute per sensor
+ * (like downsampling metrics before shipping them).
+ *
+ * Main thread only. [UNVERIFIED] which trackers keep running while the screen is off.
+ */
+class SamsungSensors(private val ctx: Context) {
+
+    private val main = Handler(Looper.getMainLooper())
+    private var service: HealthTrackingService? = null
+    private val trackers = mutableListOf<HealthTracker>()
+
+    // One-minute rollups.
+    private var minuteStart = 0L
+    private val ibis = ArrayList<Int>()
+    private val hrs = ArrayList<Int>()
+    private val eda = ArrayList<Float>()
+    private val skin = ArrayList<Float>()
+    private val flushTimer = object : Runnable {
+        override fun run() { flush(); main.postDelayed(this, 60_000) }
+    }
+
+    fun start() {
+        if (service != null) return
+        val s = HealthTrackingService(object : ConnectionListener {
+            override fun onConnectionSuccess() {
+                main.post { onConnected() }
+            }
+            override fun onConnectionEnded() {
+                main.post { BridgeLog.i("Samsung sensors: connection ended") }
+            }
+            override fun onConnectionFailed(e: HealthTrackerException) {
+                main.post {
+                    BridgeLog.w("Samsung sensors: connect failed (code ${e.errorCode}): ${e.message}. Is Developer mode on?")
+                    service = null
+                }
+            }
+        }, ctx)
+        service = s
+        BridgeLog.i("Samsung sensors: connecting")
+        s.connectService()
+    }
+
+    fun stop() {
+        main.removeCallbacks(flushTimer)
+        trackers.forEach { runCatching { it.unsetEventListener() } }
+        trackers.clear()
+        flush()
+        runCatching { service?.disconnectService() }
+        service = null
+    }
+
+    private fun onConnected() {
+        val s = service ?: return
+        val cap = s.trackingCapability
+        val supported = cap.supportHealthTrackerTypes
+        BridgeLog.i("Samsung sensors: connected, SDK platform ${cap.version}")
+        android.util.Log.i("saswatch", "CAPS samsung: ${supported.map { it.name }.sorted()}")
+
+        startIf(supported, HealthTrackerType.HEART_RATE_CONTINUOUS, "HR+IBI") { points ->
+            for (p in points) {
+                val hr = p.getValue(ValueKey.HeartRateSet.HEART_RATE) ?: 0
+                val hrStatus = p.getValue(ValueKey.HeartRateSet.HEART_RATE_STATUS) ?: -1
+                if (hr > 0 && hrStatus == 1) hrs += hr
+                val list = p.getValue(ValueKey.HeartRateSet.IBI_LIST).orEmpty()
+                val st = p.getValue(ValueKey.HeartRateSet.IBI_STATUS_LIST).orEmpty()
+                list.forEachIndexed { i, ibi ->
+                    // Status 0 = good beat [UNVERIFIED meaning]; also drop impossible gaps (<30 or >200 bpm).
+                    if (st.getOrNull(i) == 0 && ibi in 300..2000) ibis += ibi
+                }
+            }
+        }
+        startIf(supported, HealthTrackerType.EDA_CONTINUOUS, "EDA") { points ->
+            for (p in points) {
+                val v = p.getValue(ValueKey.EdaSet.SKIN_CONDUCTANCE) ?: continue
+                if ((p.getValue(ValueKey.EdaSet.STATUS) ?: -1) == 0) eda += v
+            }
+        }
+        startIf(supported, HealthTrackerType.SKIN_TEMPERATURE_CONTINUOUS, "skin temp") { points ->
+            for (p in points) {
+                val v = p.getValue(ValueKey.SkinTemperatureSet.OBJECT_TEMPERATURE) ?: continue
+                if ((p.getValue(ValueKey.SkinTemperatureSet.STATUS) ?: -1) == 0) skin += v
+            }
+        }
+        minuteStart = System.currentTimeMillis()
+        main.postDelayed(flushTimer, 60_000)
+    }
+
+    private fun startIf(
+        supported: List<HealthTrackerType>, type: HealthTrackerType, label: String, onData: (List<DataPoint>) -> Unit,
+    ) {
+        if (type !in supported) {
+            BridgeLog.i("Samsung sensors: $label not supported here")
+            return
+        }
+        val t = runCatching { service!!.getHealthTracker(type) }.getOrElse {
+            BridgeLog.w("Samsung sensors: $label tracker failed: ${it.message}")
+            return
+        }
+        var first = true
+        t.setEventListener(object : HealthTracker.TrackerEventListener {
+            override fun onDataReceived(list: List<DataPoint>) {
+                main.post {
+                    if (first) { BridgeLog.i("Samsung sensors: first $label data"); first = false }
+                    onData(list)
+                }
+            }
+            override fun onFlushCompleted() {}
+            override fun onError(e: HealthTracker.TrackerError) {
+                main.post { BridgeLog.w("Samsung sensors: $label error $e") }
+            }
+        })
+        trackers += t
+        BridgeLog.i("Samsung sensors: $label on")
+    }
+
+    /** Write this minute's rollups to the buffer and start a new minute. */
+    private fun flush() {
+        if (minuteStart == 0L) return
+        val out = ArrayList<JSONObject>()
+        if (ibis.isNotEmpty() || hrs.isNotEmpty()) {
+            out += JSONObject().put("t", "ibi_min").put("ts", minuteStart)
+                .put("hr", if (hrs.isEmpty()) JSONObject.NULL else hrs.average().toInt())
+                .put("rmssd", rmssd(ibis) ?: JSONObject.NULL)
+                .put("n", ibis.size)
+                .put("ibi", JSONArray(ibis))
+        }
+        if (eda.isNotEmpty()) {
+            out += JSONObject().put("t", "eda_min").put("ts", minuteStart)
+                .put("mean", eda.average()).put("min", eda.min().toDouble()).put("max", eda.max().toDouble())
+        }
+        if (skin.isNotEmpty()) {
+            out += JSONObject().put("t", "skin_temp").put("ts", minuteStart).put("v", skin.average())
+        }
+        ibis.clear(); hrs.clear(); eda.clear(); skin.clear()
+        minuteStart = System.currentTimeMillis()
+        if (out.isNotEmpty()) {
+            HealthBuffer.append(ctx, out)
+            val r = out.firstOrNull { it.getString("t") == "ibi_min" }
+            BridgeLog.i("Samsung sensors: minute saved (${out.size} records${r?.let { ", HRV ${it.opt("rmssd")} ms" } ?: ""})")
+        }
+    }
+
+    companion object {
+        /** RMSSD: the standard short-term HRV number (ms). Needs a handful of clean beats. */
+        fun rmssd(ibi: List<Int>): Double? {
+            if (ibi.size < 10) return null
+            var sum = 0.0
+            for (i in 1 until ibi.size) {
+                val d = (ibi[i] - ibi[i - 1]).toDouble()
+                sum += d * d
+            }
+            return Math.round(sqrt(sum / (ibi.size - 1)) * 10) / 10.0
+        }
+    }
+}

@@ -107,6 +107,7 @@ class BleBridgeService : Service() {
     private lateinit var poster: NotificationPoster
     private val ams = AmsClient(queue)
     private val healthGatt by lazy { HealthGattService(this) }
+    private val samsung by lazy { dev.saswatch.health.SamsungSensors(this) }
 
     private val ancs = AncsClient(queue, object : AncsClient.Listener {
         override fun onNotification(n: Ancs.Notification, event: Ancs.Event) = poster.post(n, event)
@@ -157,6 +158,8 @@ class BleBridgeService : Service() {
                 runCatching { dev.saswatch.health.HealthSync.enable(this@BleBridgeService) }
                     .onFailure { BridgeLog.w("Health: re-register failed: ${it.message}") }
             }
+            // Phase 4c: Samsung's extra sensors (needs Developer mode on the watch).
+            runCatching { samsung.start() }.onFailure { BridgeLog.w("Samsung sensors: ${it.message}") }
         }
         ContextCompat.registerReceiver(
             this, bondReceiver,
@@ -242,6 +245,7 @@ class BleBridgeService : Service() {
         running = false
         runCatching { unregisterReceiver(bondReceiver) }
         runCatching { unregisterReceiver(adapterReceiver) }
+        runCatching { samsung.stop() }
         tearDownRadio()
         BridgeLog.status("Stopped")
         stopForeground(STOP_FOREGROUND_REMOVE)

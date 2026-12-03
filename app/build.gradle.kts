@@ -35,8 +35,8 @@ android {
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 7          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.6.0-health"
+        versionCode = 8          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.7.0-sensors"
 
         // Phase 4: where the watch uploads health data when away from the iPhone.
         // Read from local.properties (git-ignored, like a .env file), so the token
@@ -90,6 +90,11 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.guava)
     implementation(libs.kotlinx.coroutines.guava)
+
+    // Phase 4c: Samsung Health Sensor SDK (HRV beats, skin conductance, skin temperature).
+    // Not on Maven and its licence forbids sharing it, so each developer downloads it from
+    // developer.samsung.com into app/libs/ (git-ignored). The build fails without it.
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
     // Unit tests that run on the Mac (no watch): ./gradlew testDebugUnitTest
     testImplementation(libs.junit)
