@@ -33,8 +33,17 @@ android {
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 6          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.5.0-health"
+        versionCode = 7          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.6.0-health"
+
+        // Phase 4: where the watch uploads health data when away from the iPhone.
+        // Read from local.properties (git-ignored, like a .env file), so the token
+        // never lands in the repo. Missing = no Cloudflare uploads, Bluetooth only.
+        val local = java.util.Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        buildConfigField("String", "RELAY_URL", "\"${local.getProperty("saswatch.relayUrl", "")}\"")
+        buildConfigField("String", "WATCH_TOKEN", "\"${local.getProperty("saswatch.watchToken", "")}\"")
     }
 
     buildTypes {
@@ -54,6 +63,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

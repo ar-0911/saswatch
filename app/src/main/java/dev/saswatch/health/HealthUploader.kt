@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.saswatch.BridgeLog
+import dev.saswatch.BuildConfig
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -20,8 +21,12 @@ import java.util.concurrent.TimeUnit
  * Wi‑Fi ("unmetered"), and retries with backoff if the upload fails. Like a cron
  * job with a network precondition and automatic retry.
  *
- * Until the Worker exists, [endpoint] is empty: we keep buffering and upload nothing.
- * Encryption of the payload is added once Adi confirms the design.
+ * Each batch is encrypted on the watch first ([HealthCrypto]), so Cloudflare only
+ * ever stores unreadable blobs.
+ *
+ * The relay URL and watch token come from local.properties at build time
+ * (saswatch.relayUrl / saswatch.watchToken, never committed). If they're empty we
+ * keep buffering and upload nothing; the Bluetooth path to the iPhone still works.
  */
 class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
@@ -38,10 +43,12 @@ class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         fun endpoint(ctx: Context): String =
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("endpoint", "").orEmpty()
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("endpoint", null)
+                ?: BuildConfig.RELAY_URL.trimEnd('/').let { if (it.isEmpty()) "" else "$it/ingest" }
 
         fun token(ctx: Context): String =
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", "").orEmpty()
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null)
+                ?: BuildConfig.WATCH_TOKEN
     }
 
     override suspend fun doWork(): Result {
@@ -52,11 +59,12 @@ class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             BridgeLog.i("Health: $pending samples buffered, no upload endpoint set yet")
             return Result.success()
         }
+        val key = HealthCrypto.key(ctx)
         var sent = 0
         while (true) {
             val batch = HealthBuffer.peek(ctx, BATCH)
             if (batch.isEmpty()) break
-            val ok = runCatching { post(url, token(ctx), batch.joinToString("\n")) }
+            val ok = runCatching { post(url, token(ctx), HealthCrypto.seal(key, batch.joinToString("\n"))) }
                 .onFailure { BridgeLog.w("Health upload failed: ${it.message}") }
                 .getOrDefault(false)
             if (!ok) return Result.retry()
@@ -74,7 +82,7 @@ class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             c.doOutput = true
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
-            c.setRequestProperty("Content-Type", "application/x-ndjson")
+            c.setRequestProperty("Content-Type", "text/plain")
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(body.toByteArray()) }
             return c.responseCode in 200..299
