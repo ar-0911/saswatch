@@ -23,8 +23,10 @@ Copy the `database_id` it prints into `wrangler.toml`. Then:
 
 ```
 npx wrangler d1 execute saswatch --remote --file=schema.sql
-openssl rand -hex 32 | npx wrangler secret put WATCH_TOKEN
-openssl rand -hex 32 | npx wrangler secret put PHONE_TOKEN
+openssl rand -hex 32
+npx wrangler secret put WATCH_TOKEN
+openssl rand -hex 32
+npx wrangler secret put PHONE_TOKEN
 npx wrangler deploy
 ```
 
@@ -34,8 +36,8 @@ npx wrangler deploy
 curl https://saswatch-relay.<you>.workers.dev/health
 ```
 
-Wrangler doesn't show a secret again after you set it, so generate each token into a variable first and keep it.
-In practice, run `openssl rand -hex 32` yourself, copy the value, and paste it when `wrangler secret put` asks.
+Each `openssl` line prints a random token. Paste it when the next `secret put` asks, and save both tokens in your
+password manager. Cloudflare never shows a secret again after you set it.
 
 ## Point the watch at it
 
