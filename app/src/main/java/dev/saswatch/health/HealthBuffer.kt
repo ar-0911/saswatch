@@ -3,6 +3,7 @@ package dev.saswatch.health
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Semaphore
 
 /**
  * Phase 4: an append-only queue of health samples on the watch, waiting to be uploaded.
@@ -17,6 +18,14 @@ object HealthBuffer {
     private const val MAX_LINES = 50_000 // ~ a week of 1/min heart rate plus extras
 
     private fun file(ctx: Context) = File(ctx.filesDir, FILE)
+
+    /**
+     * Two consumers drain this queue: Bluetooth (iPhone nearby) and Wi‑Fi (Cloudflare).
+     * Only one may hold a batch at a time, otherwise both would send the same samples
+     * and then each drop "the first N", deleting unsent data. Like a lease on a queue.
+     * A Semaphore, not a lock, because the Bluetooth side releases it on another thread.
+     */
+    val drainLock = Semaphore(1)
 
     @Synchronized
     fun append(ctx: Context, records: List<JSONObject>) {
@@ -52,7 +61,8 @@ object HealthBuffer {
 
     private fun trimIfNeeded(f: File) {
         val lines = f.readLines().filter { it.isNotBlank() }
-        if (lines.size > MAX_LINES) {
+        // Don't trim while a batch is out: it would shift the lines the batch will drop.
+        if (lines.size > MAX_LINES && drainLock.availablePermits() > 0) {
             f.writeText(lines.takeLast(MAX_LINES).joinToString("\n", postfix = "\n"))
         }
     }

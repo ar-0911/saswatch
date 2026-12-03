@@ -37,6 +37,7 @@ import dev.saswatch.ble.AmsClient
 import dev.saswatch.ble.Ancs
 import dev.saswatch.ble.AncsClient
 import dev.saswatch.ble.GattOpQueue
+import dev.saswatch.health.HealthGattService
 
 /**
  * The long-running Bluetooth "daemon".
@@ -105,6 +106,7 @@ class BleBridgeService : Service() {
     private val queue = GattOpQueue()
     private lateinit var poster: NotificationPoster
     private val ams = AmsClient(queue)
+    private val healthGatt by lazy { HealthGattService(this) }
 
     private val ancs = AncsClient(queue, object : AncsClient.Listener {
         override fun onNotification(n: Ancs.Notification, event: Ancs.Event) = poster.post(n, event)
@@ -178,9 +180,11 @@ class BleBridgeService : Service() {
             return
         }
         BridgeLog.i("Watch Bluetooth name: ${a.name}")
-        // A GATT server with no services: it exists so the iPhone can connect *to* us
-        // and so we hear about that connection.
-        if (gattServer == null) gattServer = btManager.openGattServer(this, serverCallback)
+        // Our GATT server: it exists so the iPhone can connect *to* us (and so we hear
+        // about that connection), and it hosts the health service the iPhone app reads.
+        if (gattServer == null) {
+            gattServer = btManager.openGattServer(this, serverCallback)?.also { healthGatt.addTo(it) }
+        }
         startAdvertising(withName = true)
         reconnectToKnownIphone()
     }
@@ -191,6 +195,7 @@ class BleBridgeService : Service() {
         queue.clear()
         ancs.detach()
         ams.detach()
+        healthGatt.detach()
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
         gattServer?.let { runCatching { it.close() } }
@@ -326,7 +331,61 @@ class BleBridgeService : Service() {
 
     private val serverCallback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-            main.post { onLinkStateChange(device, newState) }
+            main.post {
+                if (newState == BluetoothProfile.STATE_DISCONNECTED) healthGatt.onDisconnected(device)
+                onLinkStateChange(device, newState)
+            }
+        }
+
+        // ---- Phase 4: requests from the saswatch iPhone app to our health service.
+        override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
+            main.post { healthGatt.onMtuChanged(device, mtu) }
+        }
+
+        override fun onCharacteristicReadRequest(
+            device: BluetoothDevice, requestId: Int, offset: Int, c: BluetoothGattCharacteristic,
+        ) {
+            main.post {
+                if (!healthGatt.onRead(device, requestId, offset, c.uuid)) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null)
+                }
+            }
+        }
+
+        override fun onCharacteristicWriteRequest(
+            device: BluetoothDevice, requestId: Int, c: BluetoothGattCharacteristic,
+            preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray,
+        ) {
+            main.post {
+                if (!healthGatt.onWrite(device, requestId, c.uuid, value, responseNeeded) && responseNeeded) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_WRITE_NOT_PERMITTED, offset, null)
+                }
+            }
+        }
+
+        override fun onDescriptorReadRequest(
+            device: BluetoothDevice, requestId: Int, offset: Int, d: BluetoothGattDescriptor,
+        ) {
+            main.post {
+                if (!healthGatt.onDescriptorRead(device, requestId, d)) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null)
+                }
+            }
+        }
+
+        override fun onDescriptorWriteRequest(
+            device: BluetoothDevice, requestId: Int, d: BluetoothGattDescriptor,
+            preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray,
+        ) {
+            main.post {
+                if (!healthGatt.onDescriptorWrite(device, requestId, d, value, responseNeeded) && responseNeeded) {
+                    gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_WRITE_NOT_PERMITTED, offset, null)
+                }
+            }
+        }
+
+        override fun onNotificationSent(device: BluetoothDevice, status: Int) {
+            main.post { healthGatt.onNotificationSent() }
         }
     }
 
@@ -388,6 +447,7 @@ class BleBridgeService : Service() {
         queue.clear()
         ancs.detach()
         ams.detach()
+        healthGatt.detach()
         gatt?.let { runCatching { it.close() } }
         gatt = null
         peer = null

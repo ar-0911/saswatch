@@ -59,6 +59,18 @@ class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             BridgeLog.i("Health: $pending samples buffered, no upload endpoint set yet")
             return Result.success()
         }
+        if (!HealthBuffer.drainLock.tryAcquire()) {
+            BridgeLog.i("Health: iPhone is pulling over Bluetooth, skipping Wi‑Fi upload")
+            return Result.success()
+        }
+        try {
+            return drain(ctx, url)
+        } finally {
+            HealthBuffer.drainLock.release()
+        }
+    }
+
+    private fun drain(ctx: Context, url: String): Result {
         val key = HealthCrypto.key(ctx)
         var sent = 0
         while (true) {
