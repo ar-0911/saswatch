@@ -90,14 +90,16 @@ class SamsungSensors(private val ctx: Context) {
                 val st = p.getValue(ValueKey.HeartRateSet.IBI_STATUS_LIST).orEmpty()
                 list.forEachIndexed { i, ibi ->
                     // Status 0 = good beat [UNVERIFIED meaning]; also drop impossible gaps (<30 or >200 bpm).
-                    if (st.getOrNull(i) == 0 && ibi in 300..2000) ibis += ibi
+                    // A dropped beat is kept as 0, a "gap marker", so HRV never compares beats
+                    // that weren't really next to each other.
+                    ibis += if (st.getOrNull(i) == 0 && ibi in 300..2000) ibi else 0
                 }
             }
         }
         startIf(supported, HealthTrackerType.EDA_CONTINUOUS, "EDA") { points ->
             for (p in points) {
                 val v = p.getValue(ValueKey.EdaSet.SKIN_CONDUCTANCE) ?: continue
-                if ((p.getValue(ValueKey.EdaSet.STATUS) ?: -1) == 0) eda += v
+                if ((p.getValue(ValueKey.EdaSet.STATUS) ?: -1) == 0 && v > 0f) eda += v
             }
         }
         startIf(supported, HealthTrackerType.SKIN_TEMPERATURE_CONTINUOUS, "skin temp") { points ->
@@ -156,23 +158,24 @@ class SamsungSensors(private val ctx: Context) {
     /** Write this minute's rollups to the buffer and start a new minute. */
     private fun flush() {
         if (minuteStart == 0L) return
+        val now = System.currentTimeMillis()
         val out = ArrayList<JSONObject>()
         if (ibis.isNotEmpty() || hrs.isNotEmpty()) {
-            out += JSONObject().put("t", "ibi_min").put("ts", minuteStart)
+            out += JSONObject().put("t", "ibi_min").put("ts", minuteStart).put("end", now)
                 .put("hr", if (hrs.isEmpty()) JSONObject.NULL else hrs.average().toInt())
                 .put("rmssd", rmssd(ibis) ?: JSONObject.NULL)
-                .put("n", ibis.size)
-                .put("ibi", JSONArray(ibis))
+                .put("n", ibis.count { it > 0 })
+                .put("ibi", JSONArray(ibis)) // 0 = dropped beat
         }
         if (eda.isNotEmpty()) {
-            out += JSONObject().put("t", "eda_min").put("ts", minuteStart)
+            out += JSONObject().put("t", "eda_min").put("ts", minuteStart).put("end", now)
                 .put("mean", eda.average()).put("min", eda.min().toDouble()).put("max", eda.max().toDouble())
         }
         if (skin.isNotEmpty()) {
-            out += JSONObject().put("t", "skin_temp").put("ts", minuteStart).put("v", skin.average())
+            out += JSONObject().put("t", "skin_temp").put("ts", minuteStart).put("end", now).put("v", skin.average())
         }
         ibis.clear(); hrs.clear(); eda.clear(); skin.clear()
-        minuteStart = System.currentTimeMillis()
+        minuteStart = now
         if (out.isNotEmpty()) {
             HealthBuffer.append(ctx, out)
             val r = out.firstOrNull { it.getString("t") == "ibi_min" }
@@ -181,15 +184,34 @@ class SamsungSensors(private val ctx: Context) {
     }
 
     companion object {
-        /** RMSSD: the standard short-term HRV number (ms). Needs a handful of clean beats. */
+        /**
+         * RMSSD: the standard short-term HRV number (ms), from successive beat-to-beat
+         * differences. Cleaned like most wearables do:
+         *  - 0 in [ibi] marks a dropped beat; pairs across it are skipped.
+         *  - A beat more than 20% off the previous one is an extra/missed beat
+         *    (the "1479, 761, 1457" pattern) and breaks the chain too.
+         *  - Fewer than 30 clean pairs: not enough to say anything, return null.
+         */
         fun rmssd(ibi: List<Int>): Double? {
-            if (ibi.size < 10) return null
             var sum = 0.0
-            for (i in 1 until ibi.size) {
-                val d = (ibi[i] - ibi[i - 1]).toDouble()
-                sum += d * d
+            var pairs = 0
+            var prev = 0
+            for (cur in ibi) {
+                if (cur <= 0) { prev = 0; continue }
+                if (prev > 0) {
+                    val d = (cur - prev).toDouble()
+                    if (kotlin.math.abs(d) <= 0.2 * prev) {
+                        sum += d * d
+                        pairs++
+                    } else {
+                        prev = 0 // ectopic: don't use this beat as the next reference
+                        continue
+                    }
+                }
+                prev = cur
             }
-            return Math.round(sqrt(sum / (ibi.size - 1)) * 10) / 10.0
+            if (pairs < 30) return null
+            return Math.round(sqrt(sum / pairs) * 10) / 10.0
         }
     }
 }
