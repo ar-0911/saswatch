@@ -64,6 +64,7 @@ class BleBridgeService : Service() {
         private const val ACTION_START = "dev.saswatch.action.START"
         private const val ACTION_STOP = "dev.saswatch.action.STOP"
         const val ACTION_ANCS = "dev.saswatch.action.ANCS"
+        private const val ACTION_SENSORS = "dev.saswatch.action.SENSORS"
         const val EXTRA_UID = "uid"
         const val EXTRA_ACTION_ID = "actionId"
         private const val CHANNEL_BRIDGE = "bridge"
@@ -80,6 +81,11 @@ class BleBridgeService : Service() {
         fun stop(ctx: Context) {
             setEnabled(ctx, false)
             ctx.startService(Intent(ctx, BleBridgeService::class.java).setAction(ACTION_STOP))
+        }
+
+        /** Phase 4c: reconnect Samsung's sensors, e.g. after new permissions were granted. */
+        fun restartSensors(ctx: Context) {
+            if (isEnabled(ctx)) ctx.startService(Intent(ctx, BleBridgeService::class.java).setAction(ACTION_SENSORS))
         }
 
         /** Phase 3: remembered so the bridge restarts after a reboot only if you left it on. */
@@ -139,6 +145,9 @@ class BleBridgeService : Service() {
         if (!running) {
             running = true
             startUp()
+        } else if (intent?.action == ACTION_SENSORS) {
+            samsung.stop()
+            runCatching { samsung.start() }.onFailure { BridgeLog.w("Samsung sensors: ${it.message}") }
         }
         // START_STICKY: if Android kills us for memory, restart us (like Restart=always).
         return START_STICKY

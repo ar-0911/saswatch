@@ -35,11 +35,19 @@ object HealthSync {
         arrayOf(Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION)
     }
 
+    /**
+     * Samsung's sensor kit (HRV beats, EDA, skin temp) still checks the OLD
+     * BODY_SENSORS permission even on Android 17 (seen in its log, 3 Dec), so on new
+     * watches we ask for both names. Optional: health collection works without it.
+     */
+    val SAMSUNG_PERMISSIONS: Array<String> =
+        if (NEW_HEALTH_PERMS) arrayOf(Manifest.permission.BODY_SENSORS) else emptyArray()
+
     /** "Also while the app is closed." Must be asked after [PERMISSIONS] are granted. */
-    val BACKGROUND_PERMISSION: String = if (NEW_HEALTH_PERMS) {
-        "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    val BACKGROUND_PERMISSIONS: Array<String> = if (NEW_HEALTH_PERMS) {
+        arrayOf("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND", Manifest.permission.BODY_SENSORS_BACKGROUND)
     } else {
-        Manifest.permission.BODY_SENSORS_BACKGROUND
+        arrayOf(Manifest.permission.BODY_SENSORS_BACKGROUND)
     }
 
     /** On = we registered the listener AND still hold the permissions (an app update can revoke them). */

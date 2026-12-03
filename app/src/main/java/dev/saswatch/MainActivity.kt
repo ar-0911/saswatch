@@ -97,11 +97,12 @@ fun BridgeScreen() {
         }
     }
     val askBackgroundSensors = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) BridgeLog.w("Background heart rate not allowed: data only while the app is open")
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (!result.values.all { it }) BridgeLog.w("Background sensors not fully allowed: some data only while the app is open")
         scope.launch {
             runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) }
+            BleBridgeService.restartSensors(context)
             healthOn = HealthSync.isOn(context)
             healthCount = HealthBuffer.count(context)
         }
@@ -109,7 +110,7 @@ fun BridgeScreen() {
     val askHealth = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        if (result.values.all { it }) askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSION)
+        if (HealthSync.PERMISSIONS.all { result[it] == true }) askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSIONS)
         else BridgeLog.w("Health permissions denied")
     }
 
@@ -179,9 +180,9 @@ fun BridgeScreen() {
                     onClick = {
                         healthCount = HealthBuffer.count(context)
                         if (HealthSync.hasPermissions(context)) {
-                            askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSION)
+                            askHealth.launch(HealthSync.SAMSUNG_PERMISSIONS + HealthSync.PERMISSIONS)
                         } else {
-                            askHealth.launch(HealthSync.PERMISSIONS)
+                            askHealth.launch(HealthSync.PERMISSIONS + HealthSync.SAMSUNG_PERMISSIONS)
                         }
                     },
                     label = { Text("Health data") },

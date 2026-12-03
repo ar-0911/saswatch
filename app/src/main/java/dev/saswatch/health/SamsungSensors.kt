@@ -66,6 +66,7 @@ class SamsungSensors(private val ctx: Context) {
 
     fun stop() {
         main.removeCallbacks(flushTimer)
+        main.removeCallbacks(retry)
         trackers.forEach { runCatching { it.unsetEventListener() } }
         trackers.clear()
         flush()
@@ -130,11 +131,26 @@ class SamsungSensors(private val ctx: Context) {
             }
             override fun onFlushCompleted() {}
             override fun onError(e: HealthTracker.TrackerError) {
-                main.post { BridgeLog.w("Samsung sensors: $label error $e") }
+                main.post {
+                    BridgeLog.w("Samsung sensors: $label error $e")
+                    // Usually a missing permission. Try again later, in case it gets granted.
+                    if (e == HealthTracker.TrackerError.PERMISSION_ERROR) scheduleRetry()
+                }
             }
         })
         trackers += t
         BridgeLog.i("Samsung sensors: $label on")
+    }
+
+    private val retry = Runnable {
+        BridgeLog.i("Samsung sensors: retrying")
+        stop()
+        start()
+    }
+
+    private fun scheduleRetry() {
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, 5 * 60_000L)
     }
 
     /** Write this minute's rollups to the buffer and start a new minute. */
