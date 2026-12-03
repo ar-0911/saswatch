@@ -19,3 +19,6 @@ local.properties
 
 # macOS
 .DS_Store
+
+# Samsung Health Sensor SDK (licence forbids redistribution). Download it yourself into app/libs/.
+app/libs/*.aar
