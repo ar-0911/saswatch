@@ -87,11 +87,12 @@ fun BridgeScreen() {
     // sensors in a second step, after the normal one is granted.
     val scope = rememberCoroutineScope()
     var healthCount by remember { mutableIntStateOf(HealthBuffer.count(context)) }
-    var healthOn by remember { mutableStateOf(HealthSync.hasPermissions(context)) }
+    var healthOn by remember { mutableStateOf(HealthSync.isOn(context)) }
     // Refresh the "samples waiting" number every 30 s while the screen is open.
     LaunchedEffect(Unit) {
         while (true) {
             healthCount = HealthBuffer.count(context)
+            healthOn = HealthSync.isOn(context)
             delay(30_000)
         }
     }
@@ -101,7 +102,7 @@ fun BridgeScreen() {
         if (!granted) BridgeLog.w("Background heart rate not allowed: data only while the app is open")
         scope.launch {
             runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) }
-            healthOn = HealthSync.hasPermissions(context)
+            healthOn = HealthSync.isOn(context)
             healthCount = HealthBuffer.count(context)
         }
     }
@@ -185,7 +186,7 @@ fun BridgeScreen() {
                     },
                     label = { Text("Health data") },
                     secondaryLabel = {
-                        Text(if (healthOn) "On · $healthCount samples waiting" else "Off · tap to turn on")
+                        Text(if (healthOn) "On · $healthCount samples waiting" else "Off · $healthCount waiting · tap to turn on")
                     },
                     colors = ChipDefaults.secondaryChipColors(),
                     modifier = Modifier.fillMaxWidth(),

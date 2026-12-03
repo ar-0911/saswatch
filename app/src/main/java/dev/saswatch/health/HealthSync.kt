@@ -42,6 +42,10 @@ object HealthSync {
         Manifest.permission.BODY_SENSORS_BACKGROUND
     }
 
+    /** On = we registered the listener AND still hold the permissions (an app update can revoke them). */
+    fun isOn(ctx: Context) =
+        ctx.getSharedPreferences("health", Context.MODE_PRIVATE).getBoolean("on", false) && hasPermissions(ctx)
+
     fun hasPermissions(ctx: Context) = PERMISSIONS.all {
         ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
     }
@@ -56,13 +60,39 @@ object HealthSync {
         val wanted = setOf(DataType.HEART_RATE_BPM, DataType.STEPS_DAILY, DataType.CALORIES_DAILY)
         val supported = wanted.filter { it in caps.supportedDataTypesPassiveMonitoring }.toSet()
         BridgeLog.i("Health: watch supports ${supported.map { it.name }}")
+        probe(ctx, caps.supportedDataTypesPassiveMonitoring.map { it.name })
         val config = PassiveListenerConfig.builder()
             .setDataTypes(supported)
             .setShouldUserActivityInfoBeRequested(true)
             .build()
         client.setPassiveListenerServiceAsync(PassiveDataService::class.java, config).await()
         HealthUploader.schedule(ctx)
+        ctx.getSharedPreferences("health", Context.MODE_PRIVATE).edit().putBoolean("on", true).apply()
         BridgeLog.i("Health: collection on")
+    }
+
+    /**
+     * Log everything this watch's Health Services can deliver, so we know which
+     * features are possible (like `aws ec2 describe-instance-types` before picking one).
+     * Goes to logcat (tag saswatch) in full; the on-screen log gets the short version.
+     */
+    private suspend fun probe(ctx: Context, passive: List<String>) {
+        val hs = HealthServices.getClient(ctx)
+        android.util.Log.i("saswatch", "CAPS passive: ${passive.sorted()}")
+        runCatching {
+            val ex = hs.exerciseClient.getCapabilitiesAsync().await()
+            val types = ex.supportedExerciseTypes
+            android.util.Log.i("saswatch", "CAPS exercise types (${types.size}): ${types.map { it.name }.sorted()}")
+            for (t in types.filter { it.name in setOf("RUNNING", "WALKING", "BIKING", "WORKOUT", "HIKING") }) {
+                val c = ex.getExerciseTypeCapabilities(t)
+                android.util.Log.i("saswatch", "CAPS exercise ${t.name}: ${c.supportedDataTypes.map { it.name }.sorted()}")
+            }
+        }.onFailure { android.util.Log.w("saswatch", "CAPS exercise failed", it) }
+        runCatching {
+            val m = hs.measureClient.getCapabilitiesAsync().await()
+            android.util.Log.i("saswatch", "CAPS measure: ${m.supportedDataTypesMeasure.map { it.name }.sorted()}")
+        }.onFailure { android.util.Log.w("saswatch", "CAPS measure failed", it) }
+        BridgeLog.i("Health: capability list written to logcat (CAPS)")
     }
 
     suspend fun disable(ctx: Context) {
