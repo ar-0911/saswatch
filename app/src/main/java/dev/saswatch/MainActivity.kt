@@ -35,6 +35,9 @@ import dev.saswatch.ble.AmsClient
 import dev.saswatch.health.HealthBuffer
 import dev.saswatch.health.HealthSync
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -84,16 +87,28 @@ fun BridgeScreen() {
     // sensors in a second step, after the normal one is granted.
     val scope = rememberCoroutineScope()
     var healthCount by remember { mutableIntStateOf(HealthBuffer.count(context)) }
+    var healthOn by remember { mutableStateOf(HealthSync.hasPermissions(context)) }
+    // Refresh the "samples waiting" number every 30 s while the screen is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            healthCount = HealthBuffer.count(context)
+            delay(30_000)
+        }
+    }
     val askBackgroundSensors = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (!granted) BridgeLog.w("Background heart rate not allowed: data only while the app is open")
-        scope.launch { runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) } }
+        scope.launch {
+            runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) }
+            healthOn = HealthSync.hasPermissions(context)
+            healthCount = HealthBuffer.count(context)
+        }
     }
     val askHealth = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        if (result.values.all { it }) askBackgroundSensors.launch(Manifest.permission.BODY_SENSORS_BACKGROUND)
+        if (result.values.all { it }) askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSION)
         else BridgeLog.w("Health permissions denied")
     }
 
@@ -163,13 +178,15 @@ fun BridgeScreen() {
                     onClick = {
                         healthCount = HealthBuffer.count(context)
                         if (HealthSync.hasPermissions(context)) {
-                            askBackgroundSensors.launch(Manifest.permission.BODY_SENSORS_BACKGROUND)
+                            askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSION)
                         } else {
                             askHealth.launch(HealthSync.PERMISSIONS)
                         }
                     },
                     label = { Text("Health data") },
-                    secondaryLabel = { Text("$healthCount samples waiting · tap to turn on") },
+                    secondaryLabel = {
+                        Text(if (healthOn) "On · $healthCount samples waiting" else "Off · tap to turn on")
+                    },
                     colors = ChipDefaults.secondaryChipColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
