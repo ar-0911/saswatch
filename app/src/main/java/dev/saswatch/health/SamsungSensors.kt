@@ -165,7 +165,7 @@ class SamsungSensors(private val ctx: Context) {
                 .put("hr", if (hrs.isEmpty()) JSONObject.NULL else hrs.average().toInt())
                 .put("rmssd", rmssd(ibis) ?: JSONObject.NULL)
                 .put("n", ibis.count { it > 0 })
-                .put("ibi", JSONArray(ibis)) // 0 = dropped beat
+                .put("ibi", JSONArray(compact(ibis))) // negative = that many dropped beats
         }
         if (eda.isNotEmpty()) {
             out += JSONObject().put("t", "eda_min").put("ts", minuteStart).put("end", now)
@@ -184,6 +184,17 @@ class SamsungSensors(private val ctx: Context) {
     }
 
     companion object {
+        /** Shrink runs of dropped beats: [800, 0, 0, 0, 790] -> [800, -3, 790]. */
+        fun compact(ibi: List<Int>): List<Int> {
+            val out = ArrayList<Int>()
+            for (v in ibi) {
+                if (v > 0) out += v
+                else if (out.isNotEmpty() && out.last() < 0) out[out.lastIndex] = out.last() - 1
+                else out += -1
+            }
+            return out
+        }
+
         /**
          * RMSSD: the standard short-term HRV number (ms), from successive beat-to-beat
          * differences. Cleaned like most wearables do:

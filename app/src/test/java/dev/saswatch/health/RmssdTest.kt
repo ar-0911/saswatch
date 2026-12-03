@@ -26,4 +26,12 @@ class RmssdTest {
         val r = SamsungSensors.rmssd(ibi)!!
         assertTrue("rmssd=$r", r in 20.0..60.0)
     }
+
+    @Test fun compactGaps() =
+        assertEquals(listOf(800, -3, 790, -1), SamsungSensors.compact(listOf(800, 0, 0, 0, 790, 0)))
+
+    @Test fun ectopicNextToGapExcluded() {
+        val clean = List(40) { if (it % 2 == 0) 800 else 820 }
+        assertEquals(20.0, SamsungSensors.rmssd(clean + listOf(830, 1511, 0, 0))!!, 0.5)
+    }
 }
