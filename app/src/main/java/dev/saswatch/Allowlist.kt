@@ -2,6 +2,7 @@ package dev.saswatch
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.DrawableRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,4 +74,22 @@ object Allowlist {
     }
 
     fun label(appId: String): String = FRIENDLY[appId] ?: appId.substringAfterLast('.')
+
+    /** How an app's notifications look on the watch: our own glyph + an accent colour. */
+    data class Style(val label: String, val color: Int, @DrawableRes val icon: Int)
+
+    fun style(appId: String, isCall: Boolean = false): Style {
+        if (isCall) return Style(label(appId).let { if (appId == PHONE) "Call" else "$it call" }, 0xFF1E88E5.toInt(), R.drawable.ic_app_phone)
+        val (color, icon) = when (appId) {
+            "net.whatsapp.WhatsApp" -> 0xFF25D366.toInt() to R.drawable.ic_app_chat
+            "com.apple.MobileSMS" -> 0xFF34C759.toInt() to R.drawable.ic_app_chat
+            "com.tinyspeck.chatlyio" -> 0xFF8E44AD.toInt() to R.drawable.ic_app_hash
+            "com.google.Gmail" -> 0xFFE53935.toInt() to R.drawable.ic_app_mail
+            "com.apple.mobilemail" -> 0xFF1E88E5.toInt() to R.drawable.ic_app_mail
+            PHONE, "com.apple.facetime" -> 0xFF1E88E5.toInt() to R.drawable.ic_app_phone
+            "com.spotify.client", "com.apple.Music" -> 0xFF1DB954.toInt() to R.drawable.ic_app_music
+            else -> 0xFF607D8B.toInt() to R.drawable.ic_app_bell
+        }
+        return Style(label(appId), color, icon)
+    }
 }
