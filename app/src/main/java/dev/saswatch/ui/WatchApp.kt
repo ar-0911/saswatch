@@ -64,9 +64,11 @@ import dev.saswatch.Allowlist
 import dev.saswatch.BridgeLog
 import dev.saswatch.Inbox
 import dev.saswatch.MessageActivity
+import dev.saswatch.PlaylistStore
 import dev.saswatch.ble.Ams
 import dev.saswatch.ble.AmsClient
 import dev.saswatch.health.HealthGlance
+import dev.saswatch.health.WorkoutService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -79,11 +81,12 @@ class WatchActions(
     val startBridge: () -> Unit,
     val stopBridge: () -> Unit,
     val toggleHealth: () -> Unit,
+    val startWorkout: (String) -> Unit,
 )
 
 private enum class Sub { Playlists, Apps, Logs }
 
-private const val PAGES = 4 // Now playing, Inbox, Health, Settings
+private const val PAGES = 5 // Now playing, Inbox, Health, Workout, Settings
 
 /**
  * The whole watch app: four pages you swipe between (like browser tabs), plus
@@ -110,6 +113,7 @@ fun WatchApp(actions: WatchActions, healthOn: Boolean, healthWaiting: Int) {
                         0 -> NowPlayingPage(active, onPlaylists = { sub = Sub.Playlists })
                         1 -> InboxPage(active)
                         2 -> HealthPage(healthOn, healthWaiting)
+                        3 -> WorkoutPage(actions)
                         else -> SettingsPage(active, actions, healthOn, healthWaiting, open = { sub = it })
                     }
                 }
@@ -287,21 +291,46 @@ private fun RoundButton(glyph: Glyph, size: Dp, primary: Boolean = false, tint: 
 
 @Composable
 private fun PlaylistsScreen() {
-    Column(
-        Modifier.fillMaxSize().padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val st by PlaylistStore.state.collectAsState()
+    val m by AmsClient.state.collectAsState()
+    val state = rememberHudListState()
+    LaunchedEffect(Unit) { PlaylistStore.request() }
+
+    ScalingLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().bezelScroll(true, state),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = HudListPadding,
+        autoCentering = null,
     ) {
-        Label("Playlists", color = Hud.Text, size = 10.sp)
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxWidth().hudPanel().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "Your Spotify playlists will show here once the iPhone app is ready.",
-                color = Hud.Text, fontSize = 12.sp, textAlign = TextAlign.Center,
+        item { Label("Playlists", color = Hud.Text, size = 10.sp) }
+        item {
+            Label(
+                when {
+                    st.loading -> "Asking iPhone…"
+                    st.error != null -> st.error!!
+                    else -> "Via iPhone · ${st.items.size}"
+                },
+                color = if (st.error != null) Hud.OrangeText else Hud.Muted, size = 7.sp,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Label("Coming with the iPhone app", size = 7.sp)
+        items(st.items, key = { it.uri }) { p ->
+            val active = p.uri == st.playing
+            Column(
+                Modifier.fillMaxWidth().hudPanel(brackets = active).clip(Hud.Corner)
+                    .background(if (active) Hud.Orange.copy(alpha = 0.08f) else Color.Transparent)
+                    .clickable { PlaylistStore.play(p) }.padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(p.name, color = Hud.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Label("${p.tracks} songs${if (p.own) "" else " · followed"}", size = 7.sp, align = TextAlign.Start)
+                    if (active) Label(if (m.playing) "Playing" else "Starting", color = Hud.OrangeText, size = 7.sp)
+                }
+            }
+        }
+        item {
+            GridButton("Refresh", Modifier.fillMaxWidth(0.7f), muted = true) { PlaylistStore.request() }
+        }
     }
 }
 
@@ -436,6 +465,57 @@ private fun Stat(label: String, value: String, unit: String) {
 
 @Composable
 private fun Divider() = Box(Modifier.width(1.dp).height(42.dp).background(Hud.Line))
+
+// ---------------------------------------------------------------- Workout
+
+@Composable
+private fun WorkoutPage(actions: WatchActions) {
+    val w by WorkoutService.live.collectAsState()
+    val ctx = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(w.active) { while (w.active) { now = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
+
+    Column(
+        Modifier.fillMaxSize().padding(top = 30.dp, start = 26.dp, end = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (!w.active) {
+            Label("Workout", color = Hud.Text, size = 10.sp)
+            Spacer(Modifier.height(4.dp))
+            Label(w.error ?: "GPS · pace · heart rate", color = if (w.error != null) Hud.OrangeText else Hud.Muted, size = 7.sp)
+            Spacer(Modifier.height(10.dp))
+            WorkoutService.TYPES.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (id, name) -> GridButton(name, Modifier.weight(1f).height(44.dp)) { actions.startWorkout(id) } }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        } else {
+            val secs = (now - w.startMs) / 1000
+            Label("${WorkoutService.TYPES.firstOrNull { it.first == w.type }?.second ?: "Workout"} · ${if (w.gps) "GPS ✓" else "GPS…"}",
+                color = if (w.gps) Hud.OrangeText else Hud.Muted, size = 8.sp)
+            Numeral("%d:%02d:%02d".format(secs / 3600, (secs / 60) % 60, secs % 60), 30.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.hudPanel(brackets = false).height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                Stat("HR", w.hr?.toString() ?: "--", "")
+                Divider()
+                Stat("Km", "%.2f".format(w.distanceM / 1000), "")
+                Divider()
+                Stat("Pace", w.paceSecPerKm(now)?.let { "%d:%02d".format(it / 60, it % 60) } ?: "--", "")
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.size(width = 110.dp, height = 40.dp).clip(RoundedCornerShape(20.dp))
+                    .background(if (armed) Hud.Orange else Hud.Panel)
+                    .border(1.dp, Hud.Orange, RoundedCornerShape(20.dp))
+                    .clickable { if (armed) WorkoutService.stop(ctx) else armed = true },
+                contentAlignment = Alignment.Center,
+            ) { Label(if (armed) "Tap to save" else "Stop", color = if (armed) Color.Black else Hud.Text, size = 9.sp) }
+        }
+    }
+}
 
 // ---------------------------------------------------------------- Settings
 

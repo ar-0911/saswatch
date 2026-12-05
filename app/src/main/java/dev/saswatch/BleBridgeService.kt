@@ -505,7 +505,7 @@ class BleBridgeService : Service() {
         queue.clear()
         ancs.detach()
         ams.detach()
-        healthGatt.detach()
+        healthGatt.reset() // keep the service published; only per-link state goes
         gatt?.let { runCatching { it.close() } }
         gatt = null
         peer = null

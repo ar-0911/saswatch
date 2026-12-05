@@ -44,6 +44,11 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Workout mode: GPS route, recorded by a foreground service (health + location). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
@@ -100,6 +105,12 @@
           (like binding a port to localhost only). foregroundServiceType tells Android
           what kind of long-running work this is.
         -->
+        <!-- Workout mode (route, pace, heart rate) while the screen is off. -->
+        <service
+            android:name=".health.WorkoutService"
+            android:exported="false"
+            android:foregroundServiceType="health|location" />
+
         <service
             android:name=".BleBridgeService"
             android:exported="false"

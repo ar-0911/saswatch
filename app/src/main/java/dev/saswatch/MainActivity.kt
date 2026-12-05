@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import dev.saswatch.health.HealthBuffer
 import dev.saswatch.health.HealthSync
+import dev.saswatch.health.WorkoutService
 import dev.saswatch.ui.WatchActions
 import dev.saswatch.ui.WatchApp
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,6 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
+
+/** Workout mode: GPS plus the sensors Health Services' exercise API uses. */
+val WORKOUT_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACTIVITY_RECOGNITION,
+)
 
 /** Runtime permissions the bridge needs. Asked for together, once, when you tap Start. */
 val BRIDGE_PERMISSIONS = arrayOf(
@@ -92,6 +99,16 @@ fun BridgeScreen() {
         else BridgeLog.w("Health permissions denied")
     }
 
+    // Workout mode needs GPS ("while using the app" is enough: the workout runs in a
+    // foreground service started from this screen).
+    var pendingWorkout by remember { mutableStateOf("RUNNING") }
+    val askWorkout = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) WorkoutService.start(context, pendingWorkout)
+        else BridgeLog.w("Workout: location not allowed, can't record a route")
+    }
+
     WatchApp(
         actions = WatchActions(
             startBridge = {
@@ -112,6 +129,13 @@ fun BridgeScreen() {
                 } else {
                     askHealth.launch(HealthSync.PERMISSIONS + HealthSync.SAMSUNG_PERMISSIONS)
                 }
+            },
+            startWorkout = { type ->
+                pendingWorkout = type
+                val missing = WORKOUT_PERMISSIONS.filter {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) WorkoutService.start(context, type) else askWorkout.launch(missing.toTypedArray())
             },
         ),
         healthOn = healthOn,

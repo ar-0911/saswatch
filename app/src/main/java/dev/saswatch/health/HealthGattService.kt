@@ -31,6 +31,10 @@ import java.util.UUID
  *                    flags bit0 = last frame, bit1 = nothing to send.
  *                    Joined payloads = the same "v1:..." sealed text as the
  *                    Cloudflare path, so the app has one decoder.
+ *   EVENTS   notify  small JSON messages from the watch to the app:
+ *                    {"op":"playlists"} {"op":"play","uri":…} {"op":"data"}
+ *   PUSH     write   app → watch, in frames: seq(u16 LE) flags(u8, bit0 last) payload;
+ *                    joined payload = one JSON message (e.g. the playlist list).
  *
  * Main thread only. [BleBridgeService] forwards the GATT server callbacks here.
  */
@@ -42,6 +46,11 @@ class HealthGattService(private val ctx: Context) {
         val KEY: UUID = UUID.fromString("7e1f0001-5a5e-4a7c-b5d1-0e2b8c9f4a10")
         val CONTROL: UUID = UUID.fromString("7e1f0002-5a5e-4a7c-b5d1-0e2b8c9f4a10")
         val DATA: UUID = UUID.fromString("7e1f0003-5a5e-4a7c-b5d1-0e2b8c9f4a10")
+        val EVENTS: UUID = UUID.fromString("7e1f0004-5a5e-4a7c-b5d1-0e2b8c9f4a10")
+        val PUSH: UUID = UUID.fromString("7e1f0005-5a5e-4a7c-b5d1-0e2b8c9f4a10")
+
+        /** The running instance, so screens can send events (one GATT server per app). */
+        @Volatile var active: HealthGattService? = null
 
         const val OP_PULL: Byte = 0x01
         const val OP_ACK: Byte = 0x02
@@ -52,6 +61,7 @@ class HealthGattService(private val ctx: Context) {
         private const val BATCH = 500
         /** If the app vanishes mid-batch, give the batch back to the queue. */
         private const val LEASE_MS = 60_000L
+        private const val DATA_HINT_MS = 10 * 60_000L
 
         /** Pure framing, so it can be unit-tested without Bluetooth. */
         fun frames(batchId: Int, payload: ByteArray, maxFrame: Int): List<ByteArray> {
@@ -71,13 +81,17 @@ class HealthGattService(private val ctx: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var server: BluetoothGattServer? = null
     private lateinit var dataChar: BluetoothGattCharacteristic
+    private lateinit var eventsChar: BluetoothGattCharacteristic
+    private var eventSubscriber: BluetoothDevice? = null
+    private val pushParts = java.io.ByteArrayOutputStream()
     private val mtu = mutableMapOf<String, Int>()
 
     private var subscriber: BluetoothDevice? = null
     private var nextBatchId = 1
     private var inFlightId = -1
     private var inFlightCount = 0
-    private val outbox = ArrayDeque<ByteArray>()
+    /** Pending notifications: (characteristic, bytes). One in flight at a time. */
+    private val outbox = ArrayDeque<Pair<BluetoothGattCharacteristic, ByteArray>>()
     private var sending = false
 
     private val leaseExpired = Runnable {
@@ -110,12 +124,40 @@ class HealthGattService(private val ctx: Context) {
             )
         }
         svc.addCharacteristic(dataChar)
+        eventsChar = BluetoothGattCharacteristic(
+            EVENTS, BluetoothGattCharacteristic.PROPERTY_NOTIFY, BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED,
+        ).apply {
+            addDescriptor(
+                BluetoothGattDescriptor(
+                    CCCD,
+                    BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED or BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED,
+                ),
+            )
+        }
+        svc.addCharacteristic(eventsChar)
+        svc.addCharacteristic(
+            BluetoothGattCharacteristic(
+                PUSH, BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED,
+            ),
+        )
+        active = this
+        main.postDelayed(dataHint, DATA_HINT_MS)
         if (!server.addService(svc)) BridgeLog.w("Health BT: could not add service")
     }
 
+    /** Server shut down: forget everything. */
     fun detach() {
+        reset()
         server = null
+        if (active === this) active = null
+        main.removeCallbacks(dataHint)
+    }
+
+    /** iPhone link dropped: clear per-connection state, keep the service published. */
+    fun reset() {
         subscriber = null
+        eventSubscriber = null
+        pushParts.reset()
         outbox.clear()
         sending = false
         mtu.clear()
@@ -124,6 +166,7 @@ class HealthGattService(private val ctx: Context) {
 
     fun onDisconnected(device: BluetoothDevice) {
         mtu.remove(device.address)
+        if (device == eventSubscriber) eventSubscriber = null
         if (device == subscriber) {
             subscriber = null
             outbox.clear()
@@ -151,8 +194,8 @@ class HealthGattService(private val ctx: Context) {
     }
 
     fun onWrite(device: BluetoothDevice, requestId: Int, uuid: UUID, value: ByteArray, needsResponse: Boolean): Boolean {
-        if (uuid != CONTROL) return false
-        val ok = handleControl(device, value)
+        if (uuid != CONTROL && uuid != PUSH) return false
+        val ok = if (uuid == PUSH) handlePush(value) else handleControl(device, value)
         if (needsResponse) {
             server?.sendResponse(
                 device, requestId, if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null,
@@ -164,8 +207,15 @@ class HealthGattService(private val ctx: Context) {
     fun onDescriptorWrite(
         device: BluetoothDevice, requestId: Int, d: BluetoothGattDescriptor, value: ByteArray, needsResponse: Boolean,
     ): Boolean {
-        if (d.characteristic.uuid != DATA || d.uuid != CCCD) return false
+        if ((d.characteristic.uuid != DATA && d.characteristic.uuid != EVENTS) || d.uuid != CCCD) return false
         val on = value.isNotEmpty() && (value[0].toInt() and 0x01) != 0
+        if (d.characteristic.uuid == EVENTS) {
+            eventSubscriber = if (on) device else if (device == eventSubscriber) null else eventSubscriber
+            BridgeLog.i("Phone app: events ${if (on) "on" else "off"}")
+            if (needsResponse) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
+            if (on) PlaylistStore.onPhoneAppLinked()
+            return true
+        }
         subscriber = if (on) device else if (device == subscriber) null else subscriber
         BridgeLog.i("Health BT: iPhone app ${if (on) "subscribed" else "unsubscribed"}")
         if (needsResponse) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
@@ -173,8 +223,9 @@ class HealthGattService(private val ctx: Context) {
     }
 
     fun onDescriptorRead(device: BluetoothDevice, requestId: Int, d: BluetoothGattDescriptor): Boolean {
-        if (d.characteristic.uuid != DATA || d.uuid != CCCD) return false
-        val v = if (device == subscriber) byteArrayOf(1, 0) else byteArrayOf(0, 0)
+        if ((d.characteristic.uuid != DATA && d.characteristic.uuid != EVENTS) || d.uuid != CCCD) return false
+        val who = if (d.characteristic.uuid == EVENTS) eventSubscriber else subscriber
+        val v = if (device == who) byteArrayOf(1, 0) else byteArrayOf(0, 0)
         server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, v)
         return true
     }
@@ -234,16 +285,51 @@ class HealthGattService(private val ctx: Context) {
     private fun maxFrame(device: BluetoothDevice) = (mtu[device.address] ?: 23) - 3
 
     private fun queueFrames(frames: List<ByteArray>) {
-        outbox.addAll(frames)
+        outbox.addAll(frames.map { dataChar to it })
         pump()
+    }
+
+    /** True if the iPhone app is listening for events right now. */
+    val phoneAppLinked: Boolean get() = eventSubscriber != null
+
+    /** Send a small JSON message to the iPhone app. False if it isn't connected. */
+    fun sendEvent(json: String): Boolean {
+        if (eventSubscriber == null || server == null) return false
+        outbox.add(eventsChar to json.toByteArray())
+        pump()
+        return true
+    }
+
+    /** Collect PUSH frames; on the last one, hand the JSON to whoever handles it. */
+    private fun handlePush(v: ByteArray): Boolean {
+        if (v.size < 3) return false
+        val seq = (v[0].toInt() and 0xFF) or ((v[1].toInt() and 0xFF) shl 8)
+        if (seq == 0) pushParts.reset()
+        pushParts.write(v, 3, v.size - 3)
+        if (v[2].toInt() and 0x01 != 0) {
+            val json = pushParts.toString(Charsets.UTF_8.name())
+            pushParts.reset()
+            runCatching { PlaylistStore.onPush(org.json.JSONObject(json)) }
+                .onFailure { BridgeLog.w("Phone app: bad message (${it.message})") }
+        }
+        return true
+    }
+
+    /** Every few minutes, if data is waiting and the app listens, nudge it to pull. */
+    private val dataHint = object : Runnable {
+        override fun run() {
+            if (eventSubscriber != null && inFlightId < 0 && HealthBuffer.count(ctx) > 0) sendEvent("{\"op\":\"data\"}")
+            main.postDelayed(this, DATA_HINT_MS)
+        }
     }
 
     private fun pump() {
         if (sending) return
         val s = server ?: return
-        val dev = subscriber ?: return
-        val frame = outbox.removeFirstOrNull() ?: return
-        val rc = s.notifyCharacteristicChanged(dev, dataChar, false, frame)
+        val (ch, frame) = outbox.firstOrNull() ?: return
+        val dev = (if (ch === eventsChar) eventSubscriber else subscriber) ?: run { outbox.removeFirst(); pump(); return }
+        outbox.removeFirst()
+        val rc = s.notifyCharacteristicChanged(dev, ch, false, frame)
         if (rc == BluetoothGatt.GATT_SUCCESS) {
             sending = true // wait for onNotificationSent before the next frame
         } else {
