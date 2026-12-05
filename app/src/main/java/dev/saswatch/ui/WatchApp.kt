@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -112,7 +113,7 @@ fun WatchApp(actions: WatchActions, healthOn: Boolean, healthWaiting: Int) {
                         else -> SettingsPage(active, actions, healthOn, healthWaiting, open = { sub = it })
                     }
                 }
-                PageDots(pager, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+                PageDots(pager, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
             }
         }
     }
@@ -130,6 +131,15 @@ private fun PageDots(pager: PagerState, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * Lists start at the top (not centred) and keep cards well inside the round
+ * screen: full-width rectangles would have their corners cut off by the circle.
+ */
+private val HudListPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 26.dp, bottom = 40.dp)
+
+@Composable
+private fun rememberHudListState() = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
 /** Gives a page the bezel while it's the visible one. */
 @Composable
@@ -180,7 +190,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
     ) {
         ProgressRing(progress)
         Column(
-            Modifier.fillMaxSize().padding(top = 30.dp, start = 22.dp, end = 22.dp),
+            Modifier.fillMaxSize().padding(top = 26.dp, start = 22.dp, end = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (m.connected) {
@@ -188,7 +198,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
             } else {
                 Label("○ iPhone not linked", color = Hud.Dim, size = 8.sp)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 m.title.ifBlank { "Nothing playing" },
                 color = Hud.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -204,7 +214,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
                 if (m.duration > 0f) "${mmss(pos)} / ${mmss(m.duration)}" else " ",
                 color = Hud.Dim, size = 8.sp,
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RoundButton(Glyph.Prev, 44.dp) { AmsClient.send(Ams.CMD_PREVIOUS) }
                 RoundButton(if (m.playing) Glyph.Pause else Glyph.Play, 58.dp, primary = true) {
@@ -212,7 +222,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
                 }
                 RoundButton(Glyph.Next, 44.dp) { AmsClient.send(Ams.CMD_NEXT) }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(Hud.Panel)
@@ -226,7 +236,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
                 }
                 if (Ams.CMD_LIKE in m.commands) RoundButton(Glyph.Heart, 30.dp, tint = Hud.Orange) { AmsClient.send(Ams.CMD_LIKE) }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Label(
                 m.volume?.let { "Vol ${(it * 100).roundToInt()} · turn bezel" } ?: "Turn bezel for volume",
                 size = 7.sp,
@@ -301,7 +311,7 @@ private fun PlaylistsScreen() {
 private fun InboxPage(active: Boolean) {
     val items by Inbox.items.collectAsState()
     val ctx = LocalContext.current
-    val state = rememberScalingLazyListState()
+    val state = rememberHudListState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(active) { while (active) { now = System.currentTimeMillis(); delay(30_000) } }
 
@@ -309,6 +319,8 @@ private fun InboxPage(active: Boolean) {
         state = state,
         modifier = Modifier.fillMaxSize().bezelScroll(active, state),
         verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = HudListPadding,
+        autoCentering = null,
     ) {
         item { Label("Inbox · %02d".format(items.size), color = Hud.Text, size = 10.sp) }
         if (items.isEmpty()) {
@@ -380,7 +392,7 @@ private fun HealthPage(healthOn: Boolean, waiting: Int) {
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(top = 44.dp),
+            Modifier.fillMaxSize().padding(top = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Label("Heart rate", size = 8.sp)
@@ -432,12 +444,14 @@ private fun SettingsPage(active: Boolean, actions: WatchActions, healthOn: Boole
     val allowed by Allowlist.allowed.collectAsState()
     val bridgeOn = status != "Stopped"
     val good = status.startsWith("ANCS ready") || status.startsWith("Connected")
-    val state = rememberScalingLazyListState()
+    val state = rememberHudListState()
 
     ScalingLazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().bezelScroll(active, state),
         verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = HudListPadding,
+        autoCentering = null,
     ) {
         item { Label("Settings", color = Hud.Text, size = 10.sp) }
         item {
@@ -509,11 +523,13 @@ private fun GridButton(text: String, modifier: Modifier, muted: Boolean = false,
 private fun AppsScreen() {
     val allowed by Allowlist.allowed.collectAsState()
     val seen by Allowlist.seen.collectAsState()
-    val state = rememberScalingLazyListState()
+    val state = rememberHudListState()
     ScalingLazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().bezelScroll(true, state),
         verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = HudListPadding,
+        autoCentering = null,
     ) {
         item { Label("Notify me from", color = Hud.Text, size = 10.sp) }
         items(seen.sortedBy { Allowlist.label(it) }) { appId ->
@@ -529,10 +545,12 @@ private fun AppsScreen() {
 @Composable
 private fun LogsScreen() {
     val lines by BridgeLog.lines.collectAsState()
-    val state = rememberScalingLazyListState()
+    val state = rememberHudListState()
     ScalingLazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().bezelScroll(true, state),
+        contentPadding = HudListPadding,
+        autoCentering = null,
     ) {
         item { Label("Logs · newest first", color = Hud.Text, size = 10.sp) }
         items(lines.reversed()) { line ->
