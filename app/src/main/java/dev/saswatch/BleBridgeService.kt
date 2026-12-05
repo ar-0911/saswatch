@@ -112,6 +112,7 @@ class BleBridgeService : Service() {
     private val queue = GattOpQueue()
     private lateinit var poster: NotificationPoster
     private val ams = AmsClient(queue)
+    private var mediaSession: IphoneMediaSession? = null
     private val healthGatt by lazy { HealthGattService(this) }
     private val samsung by lazy { dev.saswatch.health.SamsungSensors(this) }
 
@@ -170,6 +171,9 @@ class BleBridgeService : Service() {
             // Phase 4c: Samsung's extra sensors (needs Developer mode on the watch).
             runCatching { samsung.start() }.onFailure { BridgeLog.w("Samsung sensors: ${it.message}") }
         }
+        // Let the watch's built-in media controls drive the iPhone's player.
+        mediaSession = runCatching { IphoneMediaSession(this).also { it.start() } }
+            .onFailure { BridgeLog.w("Media session: ${it.message}") }.getOrNull()
         ContextCompat.registerReceiver(
             this, bondReceiver,
             IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
@@ -255,6 +259,8 @@ class BleBridgeService : Service() {
         runCatching { unregisterReceiver(bondReceiver) }
         runCatching { unregisterReceiver(adapterReceiver) }
         runCatching { samsung.stop() }
+        runCatching { mediaSession?.stop() }
+        mediaSession = null
         tearDownRadio()
         BridgeLog.status("Stopped")
         stopForeground(STOP_FOREGROUND_REMOVE)

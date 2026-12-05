@@ -88,6 +88,7 @@ dependencies {
     // Phase 4: health data (Health Services) + background upload (WorkManager).
     implementation(libs.health.services)
     implementation(libs.work.runtime)
+    implementation(libs.androidx.media)
     implementation(libs.guava)
     implementation(libs.kotlinx.coroutines.guava)
 
