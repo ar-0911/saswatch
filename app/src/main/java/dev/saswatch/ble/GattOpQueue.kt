@@ -12,6 +12,10 @@ import dev.saswatch.BridgeLog
  * for that job calls `done()` so the next one can start.
  *
  * A 5-second timeout stops one lost callback from jamming the queue forever.
+ * A timeout, or a request the stack refuses to start, usually means the link is
+ * wedged (every later request fails too). Then the queue drops everything and
+ * calls [onStall], so the owner can tear the connection down and start fresh,
+ * like a health check failing and the load balancer recycling the backend.
  *
  * Must be used from the main thread only (the service hops every callback onto it).
  */
@@ -22,9 +26,20 @@ class GattOpQueue {
     private var current: Op? = null
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable {
-        BridgeLog.w("GATT op timed out: ${current?.name}")
+        val name = current?.name ?: "?"
+        BridgeLog.w("GATT op timed out: $name")
+        stall(name)
+    }
+
+    /** Called (on the main thread) when the link looks wedged. */
+    var onStall: ((String) -> Unit)? = null
+
+    private fun stall(name: String) {
+        handler.removeCallbacks(timeout)
+        ops.clear()
         current = null
-        next()
+        // Post, so the owner never re-enters the queue from inside next().
+        handler.post { onStall?.invoke(name) }
     }
 
     fun enqueue(name: String, run: () -> Boolean) {
@@ -59,7 +74,8 @@ class GattOpQueue {
                 handler.postDelayed(timeout, 5_000)
             } else {
                 BridgeLog.w("GATT op failed to start: ${op.name}")
-                current = null
+                stall(op.name)
+                return
             }
         }
     }

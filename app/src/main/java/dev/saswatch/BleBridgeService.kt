@@ -108,8 +108,10 @@ class BleBridgeService : Service() {
     private var discoverAttempts = 0
 
     private var reconnectAttempts = 0
+    /** Stalled setups in a row; only reset once ANCS is really subscribed. */
+    private var stalls = 0
 
-    private val queue = GattOpQueue()
+    private val queue = GattOpQueue().also { q -> q.onStall = { onQueueStall(it) } }
     private lateinit var poster: NotificationPoster
     private val ams = AmsClient(queue)
     private var mediaSession: IphoneMediaSession? = null
@@ -462,6 +464,20 @@ class BleBridgeService : Service() {
         }
     }
 
+    /**
+     * A Bluetooth request timed out or was refused: the link is wedged, and every
+     * later request would fail too (seen 5 Dec: AMS subscribe timed out, then
+     * ANCS never subscribed while the screen still said "ready"). Drop the
+     * connection and redo the whole setup, backing off if it keeps happening.
+     */
+    private fun onQueueStall(op: String) {
+        if (gatt == null) return
+        stalls++
+        BridgeLog.status("iPhone link stuck at \"$op\", reconnecting (try $stalls)")
+        reconnectAttempts = reconnectAttempts.coerceAtLeast(stalls - 1)
+        onPeerGone()
+    }
+
     private fun onPeerGone() {
         queue.clear()
         ancs.detach()
@@ -530,6 +546,12 @@ class BleBridgeService : Service() {
             main.post {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     BridgeLog.i("Subscribed to ${d.characteristic.uuid.short()}")
+                    // Apple's order is Data Source, then Notification Source, so this
+                    // is the last step: only now are notifications really flowing.
+                    if (d.characteristic.uuid == Ancs.NOTIFICATION_SOURCE) {
+                        stalls = 0
+                        BridgeLog.status("ANCS ready: send yourself a message")
+                    }
                 } else {
                     BridgeLog.w("Subscribe to ${d.characteristic.uuid.short()} failed, status $status")
                 }
@@ -573,7 +595,7 @@ class BleBridgeService : Service() {
             return
         }
         if (!ancs.isAttached && ancs.attach(g, ancsService)) {
-            BridgeLog.status("ANCS ready: send yourself a message")
+            BridgeLog.status("Connected, subscribing to notifications")
         }
     }
 
