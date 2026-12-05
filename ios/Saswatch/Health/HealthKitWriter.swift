@@ -96,7 +96,9 @@ final class HealthKitWriter {
                 }
             }
         }
-        if out.isEmpty || (try? await store.save(out)) != nil { defaults.set(last.ts, forKey: "health.spot.until") }
+        var saved = out.isEmpty
+        if !saved { saved = (try? await store.save(out)) != nil }
+        if saved { defaults.set(last.ts, forKey: "health.spot.until") }
     }
 
     private func exportWorkouts(_ ctx: ModelContext) async {

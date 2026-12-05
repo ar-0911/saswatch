@@ -93,7 +93,7 @@ final class AppModel {
         case "play":
             guard let uri = e["uri"] as? String else { return }
             let err = await spotify.play(uri: uri)
-            link.push(["op": "played", "uri": uri, "error": err ?? NSNull()])
+            link.push(["op": "played", "uri": uri, "error": (err as Any?) ?? NSNull()] as [String: Any])
             note(err.map { "Play failed: \($0)" } ?? "Playing \(uri)")
         default:
             break
