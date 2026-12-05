@@ -51,6 +51,8 @@ final class WatchLink: NSObject {
     private var batchId: UInt16?
     private var pushQueue: [Data] = []
     private var retryTimer: Timer?
+    /// Fires if the watch goes quiet mid-sync, so the screen never sits on "Syncing" forever.
+    private var syncWatchdog: Timer?
 
     override init() {
         super.init()
@@ -64,7 +66,17 @@ final class WatchLink: NSObject {
             reconnect(); return
         }
         state = .syncing
+        kickWatchdog()
         write(Self.controlChar, Data([0x01]))
+    }
+
+    private func kickWatchdog() {
+        syncWatchdog?.invalidate()
+        syncWatchdog = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+            guard let self, self.state == .syncing else { return }
+            self.frames.removeAll(); self.batchId = nil
+            self.fail("Watch stopped answering mid-sync, will retry")
+        }
     }
 
     /// Send a JSON message to the watch (e.g. the playlist list), split into frames.
@@ -141,6 +153,7 @@ final class WatchLink: NSObject {
 
     private func handleFrame(_ v: Data) {
         guard v.count >= 5 else { return }
+        kickWatchdog()
         let id = UInt16(v[0]) | UInt16(v[1]) << 8
         let seq = UInt16(v[2]) | UInt16(v[3]) << 8
         let flags = v[4]
@@ -181,6 +194,7 @@ final class WatchLink: NSObject {
     }
 
     private func finishRound() {
+        syncWatchdog?.invalidate()
         state = .ready
         lastSync = .now
         lastError = nil
