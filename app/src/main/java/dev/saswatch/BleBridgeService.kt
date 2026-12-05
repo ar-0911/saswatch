@@ -110,6 +110,8 @@ class BleBridgeService : Service() {
     private var reconnectAttempts = 0
     /** Stalled setups in a row; only reset once ANCS is really subscribed. */
     private var stalls = 0
+    /** True once ANCS Notification Source is subscribed on this connection. */
+    private var ancsReady = false
 
     private val queue = GattOpQueue().also { q -> q.onStall = { onQueueStall(it) } }
     private lateinit var poster: NotificationPoster
@@ -472,13 +474,26 @@ class BleBridgeService : Service() {
      */
     private fun onQueueStall(op: String) {
         if (gatt == null) return
+        if (ancsReady && op.contains("AMS")) {
+            // Notifications already work; don't sacrifice them for media controls.
+            BridgeLog.w("Media controls unavailable this connection ($op stuck)")
+            ams.detach()
+            return
+        }
         stalls++
         BridgeLog.status("iPhone link stuck at \"$op\", reconnecting (try $stalls)")
         reconnectAttempts = reconnectAttempts.coerceAtLeast(stalls - 1)
         onPeerGone()
     }
 
+    /** BluetoothGatt.refresh() is hidden API but long-standing; best effort. */
+    private fun refreshCache(g: BluetoothGatt) {
+        val ok = runCatching { g.javaClass.getMethod("refresh").invoke(g) as Boolean }
+        BridgeLog.i("GATT cache refresh: ${ok.getOrElse { "unavailable (${it.javaClass.simpleName})" }}")
+    }
+
     private fun onPeerGone() {
+        ancsReady = false
         queue.clear()
         ancs.detach()
         ams.detach()
@@ -510,6 +525,11 @@ class BleBridgeService : Service() {
                     discoverAttempts = 0
                     // Connected: no need to keep shouting "I'm here".
                     stopAdvertising()
+                    // After a stuck setup, the stack's cached copy of the iPhone's
+                    // service table is the prime suspect (stale handles = writes that
+                    // never get an answer). Throw it away so discovery reads it fresh,
+                    // like flushing a stale DNS cache.
+                    if (stalls > 0) refreshCache(g)
                     // Bigger packets = fewer round-trips for long messages.
                     queue.enqueue("request MTU") { g.requestMtu(185) }
                     discover(g)
@@ -550,6 +570,7 @@ class BleBridgeService : Service() {
                     // is the last step: only now are notifications really flowing.
                     if (d.characteristic.uuid == Ancs.NOTIFICATION_SOURCE) {
                         stalls = 0
+                        ancsReady = true
                         BridgeLog.status("ANCS ready: send yourself a message")
                     }
                 } else {
@@ -579,12 +600,11 @@ class BleBridgeService : Service() {
     }
 
     private fun onServices(g: BluetoothGatt) {
-        // Phase 2: media controls. Optional: carry on without it if missing.
-        val amsService = g.getService(Ams.SERVICE)
-        if (amsService != null && !ams.isAttached) ams.attach(g, amsService)
-
+        // Notifications first, media second: if the media part ever stalls,
+        // notifications are already subscribed.
         val ancsService = g.getService(Ancs.SERVICE)
         if (ancsService == null) {
+            g.getService(Ams.SERVICE)?.let { if (!ams.isAttached) ams.attach(g, it) }
             BridgeLog.i("iPhone services: " + g.services.joinToString { it.uuid.short() })
             if (discoverAttempts++ < 3) {
                 BridgeLog.w("ANCS not visible yet, retrying in 3 s")
@@ -597,6 +617,9 @@ class BleBridgeService : Service() {
         if (!ancs.isAttached && ancs.attach(g, ancsService)) {
             BridgeLog.status("Connected, subscribing to notifications")
         }
+        // Phase 2: media controls. Optional: carry on without it if missing.
+        val amsService = g.getService(Ams.SERVICE)
+        if (amsService != null && !ams.isAttached) ams.attach(g, amsService)
     }
 
     private fun bondName(s: Int) = when (s) {
