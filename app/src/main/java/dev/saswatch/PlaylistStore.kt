@@ -32,7 +32,7 @@ object PlaylistStore {
         val ok = HealthGattService.active?.sendEvent("""{"op":"playlists"}""") == true
         _state.update {
             if (ok) it.copy(loading = true, error = null)
-            else it.copy(loading = false, error = "Open the saswatch app on your iPhone")
+            else it.copy(loading = false, error = "Open iPhone app")
         }
     }
 
@@ -40,7 +40,7 @@ object PlaylistStore {
         val msg = JSONObject().put("op", "play").put("uri", item.uri).toString()
         val ok = HealthGattService.active?.sendEvent(msg) == true
         _state.update {
-            if (ok) it.copy(playing = item.uri, error = null) else it.copy(error = "iPhone app not connected")
+            if (ok) it.copy(playing = item.uri, error = null) else it.copy(error = "iPhone app offline")
         }
         BridgeLog.i(if (ok) "Playlist: asked iPhone to play ${item.name}" else "Playlist: iPhone app not connected")
     }
