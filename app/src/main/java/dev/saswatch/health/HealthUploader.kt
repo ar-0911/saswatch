@@ -84,6 +84,7 @@ class HealthUploader(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             sent += batch.size
         }
         BridgeLog.i("Health: uploaded $sent samples")
+        if (sent > 0) HealthGlance.synced("RELAY")
         return Result.success()
     }
 

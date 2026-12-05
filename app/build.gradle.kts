@@ -35,8 +35,8 @@ android {
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 8          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.7.0-sensors"
+        versionCode = 9          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.8.0-hud"
 
         // Phase 4: where the watch uploads health data when away from the iPhone.
         // Read from local.properties (git-ignored, like a .env file), so the token

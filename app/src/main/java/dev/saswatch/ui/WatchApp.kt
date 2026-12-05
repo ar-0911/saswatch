@@ -1,0 +1,545 @@
+package dev.saswatch.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.Text
+import dev.saswatch.Allowlist
+import dev.saswatch.BridgeLog
+import dev.saswatch.Inbox
+import dev.saswatch.MessageActivity
+import dev.saswatch.ble.Ams
+import dev.saswatch.ble.AmsClient
+import dev.saswatch.health.HealthGlance
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** What the screens need from the activity (permission dialogs live there). */
+class WatchActions(
+    val startBridge: () -> Unit,
+    val stopBridge: () -> Unit,
+    val toggleHealth: () -> Unit,
+)
+
+private enum class Sub { Playlists, Apps, Logs }
+
+private const val PAGES = 4 // Now playing, Inbox, Health, Settings
+
+/**
+ * The whole watch app: four pages you swipe between (like browser tabs), plus
+ * a few sub-screens (Playlists, Apps, Logs) that the back button closes.
+ */
+@Composable
+fun WatchApp(actions: WatchActions, healthOn: Boolean, healthWaiting: Int) {
+    val pager = rememberPagerState { PAGES }
+    val scope = rememberCoroutineScope()
+    var sub by remember { mutableStateOf<Sub?>(null) }
+
+    BackHandler(enabled = sub != null) { sub = null }
+    BackHandler(enabled = sub == null && pager.currentPage != 0) { scope.launch { pager.animateScrollToPage(0) } }
+
+    Box(Modifier.fillMaxSize().background(Hud.Bg)) {
+        when (sub) {
+            Sub.Playlists -> PlaylistsScreen()
+            Sub.Apps -> AppsScreen()
+            Sub.Logs -> LogsScreen()
+            null -> {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                    val active = pager.currentPage == page
+                    when (page) {
+                        0 -> NowPlayingPage(active, onPlaylists = { sub = Sub.Playlists })
+                        1 -> InboxPage(active)
+                        2 -> HealthPage(healthOn, healthWaiting)
+                        else -> SettingsPage(active, actions, healthOn, healthWaiting, open = { sub = it })
+                    }
+                }
+                PageDots(pager, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageDots(pager: PagerState, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(PAGES) { i ->
+            val on = i == pager.currentPage
+            Box(
+                Modifier.size(if (on) 10.dp else 4.dp, 4.dp)
+                    .background(if (on) Hud.Orange else Hud.Line2, CircleShape),
+            )
+        }
+    }
+}
+
+/** Gives a page the bezel while it's the visible one. */
+@Composable
+private fun rememberBezel(active: Boolean): FocusRequester {
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(active) { if (active) runCatching { fr.requestFocus() } }
+    return fr
+}
+
+/** Bezel scrolls a list. */
+@Composable
+private fun Modifier.bezelScroll(active: Boolean, state: ScalingLazyListState): Modifier {
+    val fr = rememberBezel(active)
+    val scope = rememberCoroutineScope()
+    return this
+        .onRotaryScrollEvent { e -> scope.launch { state.scrollBy(e.verticalScrollPixels) }; true }
+        .focusRequester(fr)
+        .focusable()
+}
+
+// ---------------------------------------------------------------- Now playing
+
+@Composable
+private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
+    val m by AmsClient.state.collectAsState()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(m.playing, active) {
+        while (m.playing && active) { now = System.currentTimeMillis(); delay(500) }
+        now = System.currentTimeMillis()
+    }
+    val pos = m.positionAt(now).coerceAtLeast(0f)
+    val progress = if (m.duration > 0f) (pos / m.duration).coerceIn(0f, 1f) else 0f
+
+    // Bezel = volume. Each ~"click" of the bezel sends one volume step to the iPhone.
+    val fr = rememberBezel(active)
+    var acc by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        Modifier.fillMaxSize()
+            .onRotaryScrollEvent { e ->
+                acc += e.verticalScrollPixels
+                while (acc > 40f) { AmsClient.send(Ams.CMD_VOLUME_UP); acc -= 40f }
+                while (acc < -40f) { AmsClient.send(Ams.CMD_VOLUME_DOWN); acc += 40f }
+                true
+            }
+            .focusRequester(fr)
+            .focusable(),
+    ) {
+        ProgressRing(progress)
+        Column(
+            Modifier.fillMaxSize().padding(top = 30.dp, start = 22.dp, end = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (m.connected) {
+                Label("● iPhone · ${m.player.ifBlank { "media" }}", color = Hud.OrangeText, size = 8.sp)
+            } else {
+                Label("○ iPhone not linked", color = Hud.Dim, size = 8.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                m.title.ifBlank { "Nothing playing" },
+                color = Hud.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(0.85f),
+            )
+            Text(
+                m.artist.ifBlank { " " }, color = Hud.Muted, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(0.8f),
+            )
+            Label(
+                if (m.duration > 0f) "${mmss(pos)} / ${mmss(m.duration)}" else " ",
+                color = Hud.Dim, size = 8.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RoundButton(Glyph.Prev, 44.dp) { AmsClient.send(Ams.CMD_PREVIOUS) }
+                RoundButton(if (m.playing) Glyph.Pause else Glyph.Play, 58.dp, primary = true) {
+                    AmsClient.send(Ams.CMD_TOGGLE)
+                }
+                RoundButton(Glyph.Next, 44.dp) { AmsClient.send(Ams.CMD_NEXT) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(Hud.Panel)
+                        .border(1.dp, Hud.Line2, RoundedCornerShape(15.dp))
+                        .clickable(onClick = onPlaylists).padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    GlyphIcon(Glyph.List, 12.dp, Hud.Text)
+                    Label("Playlists", color = Hud.Text, size = 8.sp)
+                }
+                if (Ams.CMD_LIKE in m.commands) RoundButton(Glyph.Heart, 30.dp, tint = Hud.Orange) { AmsClient.send(Ams.CMD_LIKE) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Label(
+                m.volume?.let { "Vol ${(it * 100).roundToInt()} · turn bezel" } ?: "Turn bezel for volume",
+                size = 7.sp,
+            )
+        }
+    }
+}
+
+private fun mmss(sec: Float): String {
+    val s = sec.toInt()
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun ProgressRing(progress: Float) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = 3.dp.toPx()
+        val inset = 4.dp.toPx() + w / 2
+        val tl = Offset(inset, inset)
+        val sz = Size(size.width - 2 * inset, size.height - 2 * inset)
+        drawArc(Hud.Line, 0f, 360f, false, tl, sz, style = Stroke(w))
+        if (progress <= 0f) return@Canvas
+        val sweep = 360f * progress
+        // Soft glow: the same arc, wider and faint, under the sharp one.
+        drawArc(Hud.Orange.copy(alpha = 0.25f), -90f, sweep, false, tl, sz, style = Stroke(w * 3, cap = StrokeCap.Round))
+        drawArc(Hud.Orange, -90f, sweep, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+        val a = (-90f + sweep) * PI.toFloat() / 180f
+        val r = sz.width / 2
+        drawCircle(Hud.OrangeHi, 3.5.dp.toPx(), Offset(center.x + r * cos(a), center.y + r * sin(a)))
+    }
+}
+
+@Composable
+private fun RoundButton(glyph: Glyph, size: Dp, primary: Boolean = false, tint: Color = Hud.Text, onClick: () -> Unit) {
+    val base = Modifier.size(size)
+    val styled = if (primary) {
+        base.shadow(14.dp, CircleShape, ambientColor = Hud.Orange, spotColor = Hud.Orange)
+            .background(Hud.Orange, CircleShape).border(1.dp, Hud.OrangeHi, CircleShape)
+    } else {
+        base.background(Hud.Panel, CircleShape).border(1.dp, Hud.Line2, CircleShape)
+    }
+    Box(styled.clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        GlyphIcon(glyph, size * 0.4f, if (primary) Color.Black else tint, stroke = if (primary) 2.6f else 2f)
+    }
+}
+
+// ---------------------------------------------------------------- Playlists
+
+@Composable
+private fun PlaylistsScreen() {
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Label("Playlists", color = Hud.Text, size = 10.sp)
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().hudPanel().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Your Spotify playlists will show here once the iPhone app is ready.",
+                color = Hud.Text, fontSize = 12.sp, textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Label("Coming with the iPhone app", size = 7.sp)
+    }
+}
+
+// ---------------------------------------------------------------- Inbox
+
+@Composable
+private fun InboxPage(active: Boolean) {
+    val items by Inbox.items.collectAsState()
+    val ctx = LocalContext.current
+    val state = rememberScalingLazyListState()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active) { while (active) { now = System.currentTimeMillis(); delay(30_000) } }
+
+    ScalingLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().bezelScroll(active, state),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item { Label("Inbox · %02d".format(items.size), color = Hud.Text, size = 10.sp) }
+        if (items.isEmpty()) {
+            item { Label("No messages yet", size = 8.sp, modifier = Modifier.padding(top = 20.dp)) }
+        }
+        items(items, key = { it.n.uid }) { item ->
+            InboxCard(item, now) { ctx.startActivity(MessageActivity.intent(ctx, item.n, item.style, item.canClear)) }
+        }
+        item { Label("Tap to read", size = 7.sp) }
+    }
+}
+
+@Composable
+private fun InboxCard(item: Inbox.Item, now: Long, onClick: () -> Unit) {
+    val body = listOf(item.n.subtitle, item.n.message).firstOrNull { it.isNotBlank() }.orEmpty()
+    Row(
+        Modifier.fillMaxWidth().hudPanel().clip(Hud.Corner).clickable(onClick = onClick).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(Modifier.size(22.dp).background(Color(item.style.color), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(item.style.icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Label(item.style.label, size = 7.sp, align = TextAlign.Start, modifier = Modifier.weight(1f))
+                Label(ago(now - item.at), color = Hud.Dim, size = 7.sp)
+            }
+            Text(
+                item.n.title.ifBlank { item.style.label }, color = Hud.Text, fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (body.isNotBlank()) {
+                Text(body, color = Color(0xFFB4B4BC), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private fun ago(ms: Long): String {
+    val m = ms / 60_000
+    return when {
+        m < 1 -> "now"
+        m < 60 -> "${m}m"
+        else -> "${m / 60}h"
+    }
+}
+
+// ---------------------------------------------------------------- Health
+
+@Composable
+private fun HealthPage(healthOn: Boolean, waiting: Int) {
+    val g by HealthGlance.state.collectAsState()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(30_000) } }
+
+    Box(Modifier.fillMaxSize()) {
+        // 40 ticks over the top 270°, lit in proportion to heart rate (40..180 bpm).
+        val lit = g.hr?.let { (((it - 40).coerceIn(0, 140)) / 140f * 40).roundToInt() } ?: 0
+        Canvas(Modifier.fillMaxSize()) {
+            val r1 = size.width / 2 - 14.dp.toPx()
+            val r2 = size.width / 2 - 7.dp.toPx()
+            for (i in 0 until 40) {
+                val a = (-PI * 0.75 - PI / 2 + i * (1.5 * PI / 39)).toFloat()
+                val c = if (i < lit) Hud.Orange else Hud.Line
+                drawLine(
+                    c, Offset(center.x + r1 * cos(a), center.y + r1 * sin(a)),
+                    Offset(center.x + r2 * cos(a), center.y + r2 * sin(a)), 2.5.dp.toPx(), StrokeCap.Round,
+                )
+            }
+        }
+        Column(
+            Modifier.fillMaxSize().padding(top = 44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Label("Heart rate", size = 8.sp)
+            Numeral(g.hr?.toString() ?: "--", 46.sp)
+            Label(
+                if (g.hr == null) "waiting for a reading" else "bpm · ${ago(now - g.hrAt)} ago".replace("now ago", "now"),
+                color = Hud.OrangeText, size = 8.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.hudPanel(brackets = false).height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                Stat("HRV", g.hrvMs?.roundToInt()?.toString() ?: "--", "ms")
+                Divider()
+                Stat("Steps", g.steps?.let { if (it >= 10_000) "%.1fK".format(it / 1000f) else it.toString() } ?: "--", "")
+                Divider()
+                Stat("Skin", g.skinC?.let { "%.1f°".format(it) } ?: "--", "")
+            }
+            Spacer(Modifier.height(10.dp))
+            Label(
+                when {
+                    !healthOn -> "Health sync off · settings"
+                    g.syncedAt == 0L -> "$waiting waiting for iPhone"
+                    else -> "Synced ${ago(now - g.syncedAt)} ago · ${g.syncedVia}".replace("now ago", "now")
+                },
+                size = 7.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, unit: String) {
+    Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Label(label, size = 6.sp)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Numeral(value, 13.sp)
+            if (unit.isNotEmpty()) Label(unit, size = 6.sp)
+        }
+    }
+}
+
+@Composable
+private fun Divider() = Box(Modifier.width(1.dp).height(42.dp).background(Hud.Line))
+
+// ---------------------------------------------------------------- Settings
+
+@Composable
+private fun SettingsPage(active: Boolean, actions: WatchActions, healthOn: Boolean, waiting: Int, open: (Sub) -> Unit) {
+    val status by BridgeLog.status.collectAsState()
+    val allowed by Allowlist.allowed.collectAsState()
+    val bridgeOn = status != "Stopped"
+    val good = status.startsWith("ANCS ready") || status.startsWith("Connected")
+    val state = rememberScalingLazyListState()
+
+    ScalingLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().bezelScroll(active, state),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item { Label("Settings", color = Hud.Text, size = 10.sp) }
+        item {
+            Row(
+                Modifier.height(22.dp).border(1.dp, if (good) Hud.OrangeDeep else Hud.Line2, RoundedCornerShape(11.dp))
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(5.dp).background(if (good) Hud.Orange else if (bridgeOn) Hud.Muted else Hud.Red, CircleShape))
+                Label(
+                    if (good) "iPhone · linked" else if (bridgeOn) "iPhone · searching" else "Bridge off",
+                    color = if (good) Hud.OrangeHi else Hud.Muted, size = 8.sp,
+                )
+            }
+        }
+        item {
+            Text(status, color = Hud.Dim, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        item { ToggleRow("Bridge", if (bridgeOn) "iPhone link on" else "Tap to start", bridgeOn) { if (bridgeOn) actions.stopBridge() else actions.startBridge() } }
+        item { ToggleRow("Health sync", if (healthOn) "$waiting waiting · BT + relay" else "Tap to turn on", healthOn, actions.toggleHealth) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GridButton("Apps · ${allowed.size}", Modifier.weight(1f)) { open(Sub.Apps) }
+                GridButton("Logs", Modifier.weight(1f), muted = true) { open(Sub.Logs) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).hudPanel(brackets = false).clip(Hud.Corner)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Hud.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Label(sub, size = 6.sp, align = TextAlign.Start)
+        }
+        Switch(on)
+    }
+}
+
+@Composable
+private fun Switch(on: Boolean) {
+    Box(
+        Modifier.size(28.dp, 16.dp)
+            .background(if (on) Hud.Orange else Hud.Line, RoundedCornerShape(8.dp)),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(Modifier.padding(2.dp).size(12.dp).background(if (on) Color.Black else Hud.Dim, CircleShape))
+    }
+}
+
+@Composable
+private fun GridButton(text: String, modifier: Modifier, muted: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.height(36.dp).background(Hud.Panel, Hud.Corner).border(1.dp, Hud.Line2, Hud.Corner)
+            .clip(Hud.Corner).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Label(text, color = if (muted) Hud.Muted else Hud.Text, size = 8.sp) }
+}
+
+// ---------------------------------------------------------------- Apps + Logs
+
+@Composable
+private fun AppsScreen() {
+    val allowed by Allowlist.allowed.collectAsState()
+    val seen by Allowlist.seen.collectAsState()
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().bezelScroll(true, state),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item { Label("Notify me from", color = Hud.Text, size = 10.sp) }
+        items(seen.sortedBy { Allowlist.label(it) }) { appId ->
+            val on = appId in allowed
+            ToggleRow(Allowlist.label(appId), if (on) "Pops up on the watch" else "Hidden", on) {
+                Allowlist.setAllowed(appId, !on)
+            }
+        }
+        item { Label("Apps appear after they first notify", size = 6.sp) }
+    }
+}
+
+@Composable
+private fun LogsScreen() {
+    val lines by BridgeLog.lines.collectAsState()
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize().bezelScroll(true, state),
+    ) {
+        item { Label("Logs · newest first", color = Hud.Text, size = 10.sp) }
+        items(lines.reversed()) { line ->
+            Text(
+                line, color = if (line.contains("⚠")) Hud.OrangeText else Hud.Muted,
+                fontFamily = Hud.Mono, fontSize = 8.sp, modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

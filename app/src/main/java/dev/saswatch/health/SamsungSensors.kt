@@ -174,6 +174,9 @@ class SamsungSensors(private val ctx: Context) {
         if (skin.isNotEmpty()) {
             out += JSONObject().put("t", "skin_temp").put("ts", minuteStart).put("end", now).put("v", skin.average())
         }
+        if (hrs.isNotEmpty()) HealthGlance.heartRate(hrs.average().toInt(), now)
+        rmssd(ibis)?.let { HealthGlance.hrv(it) }
+        if (skin.isNotEmpty()) HealthGlance.skin(skin.average())
         ibis.clear(); hrs.clear(); eda.clear(); skin.clear()
         minuteStart = now
         if (out.isNotEmpty()) {

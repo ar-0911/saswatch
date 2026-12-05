@@ -194,6 +194,7 @@ class HealthGattService(private val ctx: Context) {
                 if (id == inFlightId) {
                     HealthBuffer.drop(ctx, inFlightCount)
                     BridgeLog.i("Health BT: iPhone saved $inFlightCount samples")
+                    HealthGlance.synced("BLUETOOTH")
                     releaseLease()
                 }
                 true

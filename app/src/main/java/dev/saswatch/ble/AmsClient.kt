@@ -32,6 +32,7 @@ object Ams {
     const val CMD_PREVIOUS = 4
     const val CMD_VOLUME_UP = 5
     const val CMD_VOLUME_DOWN = 6
+    const val CMD_LIKE = 11 // only if the iPhone app supports it (see MediaState.commands)
 
     const val ENTITY_PLAYER = 0
     const val ENTITY_TRACK = 2
@@ -60,7 +61,19 @@ data class MediaState(
     val title: String = "",
     val artist: String = "",
     val volume: Float? = null,
-)
+    /** Seconds into the track at [elapsedAt] (wall clock ms), moving at [rate] (1.0 = playing). */
+    val elapsed: Float = 0f,
+    val elapsedAt: Long = 0L,
+    val rate: Float = 0f,
+    /** Track length in seconds, 0 if unknown. */
+    val duration: Float = 0f,
+    /** Remote commands the current iPhone player accepts (Ams.CMD_*). */
+    val commands: List<Int> = emptyList(),
+) {
+    /** Where the track is now, extrapolated like the iPhone does between updates. */
+    fun positionAt(now: Long): Float =
+        if (elapsedAt == 0L) elapsed else elapsed + rate * (now - elapsedAt) / 1000f
+}
 
 @SuppressLint("MissingPermission")
 class AmsClient(private val queue: GattOpQueue) {
@@ -100,7 +113,7 @@ class AmsClient(private val queue: GattOpQueue) {
         )
         queue.write(
             gatt, eu,
-            byteArrayOf(Ams.ENTITY_TRACK.toByte(), Ams.TRACK_ARTIST.toByte(), Ams.TRACK_TITLE.toByte()),
+            byteArrayOf(Ams.ENTITY_TRACK.toByte(), Ams.TRACK_ARTIST.toByte(), Ams.TRACK_TITLE.toByte(), Ams.TRACK_DURATION.toByte()),
             "AMS register track",
         )
         state.update { it.copy(connected = true) }
@@ -118,7 +131,11 @@ class AmsClient(private val queue: GattOpQueue) {
     fun onCharacteristicChanged(uuid: UUID, value: ByteArray): Boolean {
         when (uuid) {
             Ams.ENTITY_UPDATE -> Ams.parseUpdate(value)?.let(::applyUpdate)
-            Ams.REMOTE_COMMAND -> BridgeLog.i("AMS: iPhone supports commands ${value.map { it.u() }}")
+            Ams.REMOTE_COMMAND -> {
+                val cmds = value.map { it.u() }
+                state.update { it.copy(commands = cmds) }
+                BridgeLog.i("AMS: iPhone supports commands $cmds")
+            }
             else -> return false
         }
         return true
@@ -128,10 +145,20 @@ class AmsClient(private val queue: GattOpQueue) {
         state.update { s ->
             when (u.entity to u.attribute) {
                 Ams.ENTITY_PLAYER to Ams.PLAYER_NAME -> s.copy(player = u.value)
-                Ams.ENTITY_PLAYER to Ams.PLAYER_PLAYBACK_INFO -> s.copy(playing = u.value.substringBefore(',') == "1")
+                Ams.ENTITY_PLAYER to Ams.PLAYER_PLAYBACK_INFO -> {
+                    // "state,rate,elapsed", e.g. "1,1.0,42.3". Fields can be empty.
+                    val f = u.value.split(',')
+                    s.copy(
+                        playing = f.getOrNull(0) == "1",
+                        rate = f.getOrNull(1)?.toFloatOrNull() ?: 0f,
+                        elapsed = f.getOrNull(2)?.toFloatOrNull() ?: 0f,
+                        elapsedAt = System.currentTimeMillis(),
+                    )
+                }
                 Ams.ENTITY_PLAYER to Ams.PLAYER_VOLUME -> s.copy(volume = u.value.toFloatOrNull())
                 Ams.ENTITY_TRACK to Ams.TRACK_TITLE -> s.copy(title = u.value)
                 Ams.ENTITY_TRACK to Ams.TRACK_ARTIST -> s.copy(artist = u.value)
+                Ams.ENTITY_TRACK to Ams.TRACK_DURATION -> s.copy(duration = u.value.toFloatOrNull() ?: 0f)
                 else -> s
             }
         }

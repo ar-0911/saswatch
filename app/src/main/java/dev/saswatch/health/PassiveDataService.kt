@@ -44,6 +44,10 @@ class PassiveDataService : PassiveListenerService() {
                 .put("end", p.getEndInstant(boot).toEpochMilli())
                 .put("v", p.value)
         }
+        dataPoints.getData(DataType.HEART_RATE_BPM).maxByOrNull { it.getTimeInstant(boot) }?.let {
+            HealthGlance.heartRate(it.value.toInt(), it.getTimeInstant(boot).toEpochMilli())
+        }
+        dataPoints.getData(DataType.STEPS_DAILY).lastOrNull()?.let { HealthGlance.steps(it.value) }
         HealthBuffer.append(this, out)
         BridgeLog.i("Health: +${out.size} samples (buffer ${HealthBuffer.count(this)})")
     }

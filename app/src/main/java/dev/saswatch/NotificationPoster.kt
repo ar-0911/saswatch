@@ -72,6 +72,7 @@ class NotificationPoster(private val context: Context) {
 
     fun remove(uid: Long) {
         nm.cancel(uid.toInt())
+        Inbox.remove(uid)
         if (CallState.ringing.value?.uid == uid) CallState.ringing.value = null
     }
 
@@ -105,6 +106,7 @@ class NotificationPoster(private val context: Context) {
             b.addAction(0, "Clear on iPhone", actionIntent(n.uid, Ancs.ACTION_NEGATIVE))
         }
         nm.notify(n.uid.toInt(), b.build())
+        Inbox.add(Inbox.Item(n, style, e.hasNegativeAction))
     }
 
     private fun postCall(n: Ancs.Notification, e: Ancs.Event) {
