@@ -481,8 +481,16 @@ class BleBridgeService : Service() {
             return
         }
         stalls++
-        BridgeLog.status("iPhone link stuck at \"$op\", reconnecting (try $stalls)")
-        reconnectAttempts = reconnectAttempts.coerceAtLeast(stalls - 1)
+        if (stalls >= 3) {
+            // Our "disconnect" only closes our side; the radio link to the iPhone can
+            // stay up and stay dead. Hammering it doesn't help, so slow right down
+            // (backoff caps at 60 s) and tell the person what does help.
+            BridgeLog.status("iPhone not responding. Turn watch Bluetooth off and on")
+            reconnectAttempts = 5
+        } else {
+            BridgeLog.status("iPhone link stuck at \"$op\", reconnecting (try $stalls)")
+            reconnectAttempts = reconnectAttempts.coerceAtLeast(stalls - 1)
+        }
         onPeerGone()
     }
 
@@ -502,7 +510,7 @@ class BleBridgeService : Service() {
         gatt = null
         peer = null
         if (!running) return
-        BridgeLog.status("Disconnected, reconnecting")
+        if (stalls < 3) BridgeLog.status("Disconnected, reconnecting")
         stopAdvertising()
         startAdvertising(withName = true)
         // Phase 3: back off a little so a flapping link doesn't spin the radio.
