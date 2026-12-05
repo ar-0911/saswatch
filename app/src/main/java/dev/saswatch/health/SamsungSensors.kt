@@ -10,6 +10,7 @@ import com.samsung.android.service.health.tracking.HealthTrackerException
 import com.samsung.android.service.health.tracking.HealthTrackingService
 import com.samsung.android.service.health.tracking.data.DataPoint
 import com.samsung.android.service.health.tracking.data.HealthTrackerType
+import com.samsung.android.service.health.tracking.data.TrackerUserProfile
 import com.samsung.android.service.health.tracking.data.ValueKey
 import org.json.JSONArray
 import org.json.JSONObject
@@ -65,10 +66,12 @@ class SamsungSensors(private val ctx: Context) {
     }
 
     fun stop() {
+        if (active === this) active = null
         main.removeCallbacks(flushTimer)
         main.removeCallbacks(retry)
-        trackers.forEach { runCatching { it.unsetEventListener() } }
-        trackers.clear()
+        main.removeCallbacks(overnight)
+        if (onDemand != null) finishMeasure(null, "Stopped")
+        stopContinuous()
         flush()
         runCatching { service?.disconnectService() }
         service = null
@@ -80,7 +83,20 @@ class SamsungSensors(private val ctx: Context) {
         val supported = cap.supportHealthTrackerTypes
         BridgeLog.i("Samsung sensors: connected, SDK platform ${cap.version}")
         android.util.Log.i("saswatch", "CAPS samsung: ${supported.map { it.name }.sorted()}")
+        active = this
+        startContinuous()
+        minuteStart = System.currentTimeMillis()
+        main.postDelayed(flushTimer, 60_000)
+        main.postDelayed(overnight, OVERNIGHT_CHECK_MS)
+    }
 
+    private fun stopContinuous() {
+        trackers.forEach { runCatching { it.unsetEventListener() } }
+        trackers.clear()
+    }
+
+    private fun startContinuous() {
+        val supported = service?.trackingCapability?.supportHealthTrackerTypes ?: return
         startIf(supported, HealthTrackerType.HEART_RATE_CONTINUOUS, "HR+IBI") { points ->
             for (p in points) {
                 val hr = p.getValue(ValueKey.HeartRateSet.HEART_RATE) ?: 0
@@ -108,8 +124,140 @@ class SamsungSensors(private val ctx: Context) {
                 if ((p.getValue(ValueKey.SkinTemperatureSet.STATUS) ?: -1) == 0) skin += v
             }
         }
-        minuteStart = System.currentTimeMillis()
-        main.postDelayed(flushTimer, 60_000)
+    }
+
+    // ---------------------------------------------------------------- spot measurements (SpO2, body)
+
+    private var onDemand: HealthTracker? = null
+    private var measureKind = Measure.Kind.SPO2
+    private var measureAuto = false
+    private var measureStart = 0L
+    private var lastHint: String? = null
+    private var lastAuto = 0L
+    private var autoBlocked = false
+    private val measureTimeout = Runnable { finishMeasure(null, lastHint ?: "Timed out, try again") }
+
+    /**
+     * One on-demand measurement. Pauses the continuous sensors (Samsung: on-demand
+     * values can be wrong while they run), and puts them back afterwards.
+     */
+    fun measure(kind: Measure.Kind, auto: Boolean) {
+        val s = service ?: return Measure.set(Measure.State.Failed(kind, "Sensors not connected"))
+        if (onDemand != null) return
+        val type = if (kind == Measure.Kind.SPO2) HealthTrackerType.SPO2_ON_DEMAND else HealthTrackerType.BIA_ON_DEMAND
+        if (type !in s.trackingCapability.supportHealthTrackerTypes) {
+            return Measure.set(Measure.State.Failed(kind, "Not supported on this watch"))
+        }
+        val t = runCatching {
+            if (kind == Measure.Kind.BODY) {
+                val p = Measure.profile(ctx) ?: error("No body profile yet")
+                s.getHealthTracker(type, TrackerUserProfile.Builder()
+                    .setHeight(p.heightCm).setWeight(p.weightKg).setAge(p.age).setGender(if (p.female) 0 else 1).build())
+            } else s.getHealthTracker(type)
+        }.getOrElse {
+            BridgeLog.w("Measure: couldn't start ${kind.name} (${it.message})")
+            if (!auto) Measure.set(Measure.State.Failed(kind, it.message ?: "Couldn't start"))
+            return
+        }
+        flush()
+        stopContinuous()
+        onDemand = t; measureKind = kind; measureAuto = auto; lastHint = null
+        measureStart = System.currentTimeMillis()
+        Measure.set(Measure.State.Running(kind, 0f, null, auto))
+        BridgeLog.i("Measure: ${kind.name.lowercase()} started${if (auto) " (overnight)" else ""}")
+        t.setEventListener(object : HealthTracker.TrackerEventListener {
+            override fun onDataReceived(list: List<DataPoint>) { main.post { if (onDemand === t) onMeasureData(list) } }
+            override fun onFlushCompleted() {}
+            override fun onError(e: HealthTracker.TrackerError) {
+                main.post {
+                    if (onDemand !== t) return@post
+                    if (auto) autoBlocked = true // e.g. not allowed in the background: stop trying tonight
+                    finishMeasure(null, "Sensor error ($e)")
+                }
+            }
+        })
+        main.postDelayed(measureTimeout, if (kind == Measure.Kind.SPO2) 45_000 else 35_000)
+    }
+
+    private fun onMeasureData(points: List<DataPoint>) {
+        val elapsed = (System.currentTimeMillis() - measureStart).toFloat()
+        for (p in points) {
+            if (measureKind == Measure.Kind.SPO2) {
+                val status = p.getValue(ValueKey.SpO2Set.STATUS) ?: continue
+                val v = p.getValue(ValueKey.SpO2Set.SPO2) ?: 0
+                if (status == 2 && v in 70..100) {
+                    val hr = p.getValue(ValueKey.SpO2Set.HEART_RATE) ?: 0
+                    val rec = JSONObject().put("t", "spo2").put("ts", System.currentTimeMillis()).put("v", v)
+                        .put("hr", if (hr > 0) hr else JSONObject.NULL).put("auto", measureAuto)
+                    return finishMeasure(rec, null, listOf("SpO2" to "$v %") + (if (hr > 0) listOf("Heart rate" to "$hr bpm") else emptyList()))
+                }
+                if (status == -6) return finishMeasure(null, "Timed out: keep still, strap snug")
+                lastHint = Measure.spo2Hint(status)
+                Measure.set(Measure.State.Running(measureKind, (elapsed / 30_000f).coerceAtMost(0.95f), lastHint, measureAuto))
+            } else {
+                val status = p.getValue(ValueKey.BiaSet.STATUS) ?: continue
+                val fat = p.getValue(ValueKey.BiaSet.BODY_FAT_RATIO) ?: 0f
+                if (status == 0 && fat > 0f) {
+                    fun f(k: com.samsung.android.service.health.tracking.data.ValueKey<Float>) =
+                        (p.getValue(k) ?: 0f).toDouble().let { Math.round(it * 10) / 10.0 }
+                    val prof = Measure.profile(ctx)
+                    val rec = JSONObject().put("t", "bia").put("ts", System.currentTimeMillis())
+                        .put("fat_pct", f(ValueKey.BiaSet.BODY_FAT_RATIO)).put("fat_kg", f(ValueKey.BiaSet.BODY_FAT_MASS))
+                        .put("smm_pct", f(ValueKey.BiaSet.SKELETAL_MUSCLE_RATIO)).put("smm_kg", f(ValueKey.BiaSet.SKELETAL_MUSCLE_MASS))
+                        .put("ffm_pct", f(ValueKey.BiaSet.FAT_FREE_RATIO)).put("ffm_kg", f(ValueKey.BiaSet.FAT_FREE_MASS))
+                        .put("tbw_kg", f(ValueKey.BiaSet.TOTAL_BODY_WATER)).put("bmr", f(ValueKey.BiaSet.BASAL_METABOLIC_RATE))
+                        .put("imp_ohm", f(ValueKey.BiaSet.BODY_IMPEDANCE_MAGNITUDE)).put("imp_deg", f(ValueKey.BiaSet.BODY_IMPEDANCE_DEGREE))
+                        .put("weight_kg", prof?.weightKg?.toDouble() ?: JSONObject.NULL)
+                    return finishMeasure(rec, null, listOf(
+                        "Body fat" to "${rec.getDouble("fat_pct")} %",
+                        "Muscle" to "${rec.getDouble("smm_kg")} kg",
+                        "Water" to "${rec.getDouble("tbw_kg")} L",
+                        "BMR" to "${rec.getDouble("bmr").toInt()} kcal",
+                    ))
+                }
+                lastHint = Measure.biaHint(status)
+                val prog = p.getValue(ValueKey.BiaSet.PROGRESS) ?: 0f
+                val frac = if (prog > 1f) prog / 100f else if (prog > 0f) prog else elapsed / 15_000f
+                Measure.set(Measure.State.Running(measureKind, frac.coerceIn(0f, 0.95f), lastHint, measureAuto))
+            }
+        }
+    }
+
+    private fun finishMeasure(rec: JSONObject?, error: String?, lines: List<Pair<String, String>> = emptyList()) {
+        main.removeCallbacks(measureTimeout)
+        onDemand?.let { runCatching { it.unsetEventListener() } }
+        onDemand = null
+        startContinuous()
+        if (rec != null) {
+            HealthBuffer.append(ctx, listOf(rec))
+            if (rec.optString("t") == "spo2") HealthGlance.spo2(rec.getInt("v"))
+            BridgeLog.i("Measure: ${measureKind.name.lowercase()} saved $lines")
+        } else {
+            BridgeLog.w("Measure: ${measureKind.name.lowercase()} failed ($error)")
+        }
+        Measure.set(when {
+            measureAuto -> Measure.State.Idle // overnight readings never take over the screen
+            rec != null -> Measure.State.Done(measureKind, lines)
+            else -> Measure.State.Failed(measureKind, error ?: "Failed")
+        })
+    }
+
+    /**
+     * Overnight SpO2: while the watch says you're asleep, one 30 s reading per hour.
+     * [UNVERIFIED] Samsung documents on-demand sensors as foreground-only; if the
+     * watch refuses in the background we stop trying until the next restart.
+     */
+    private val overnight = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            if (Measure.asleep && !autoBlocked && onDemand == null && now - lastAuto >= 60 * 60_000L &&
+                Measure.state.value !is Measure.State.Running
+            ) {
+                lastAuto = now
+                measure(Measure.Kind.SPO2, auto = true)
+            }
+            main.postDelayed(this, OVERNIGHT_CHECK_MS)
+        }
     }
 
     private fun startIf(
@@ -187,6 +335,10 @@ class SamsungSensors(private val ctx: Context) {
     }
 
     companion object {
+        /** The running instance (owned by the bridge service), for the Measure page. */
+        @Volatile var active: SamsungSensors? = null
+        private const val OVERNIGHT_CHECK_MS = 10 * 60_000L
+
         /** Shrink runs of dropped beats: [800, 0, 0, 0, 790] -> [800, -3, 790]. */
         fun compact(ibi: List<Int>): List<Int> {
             val out = ArrayList<Int>()

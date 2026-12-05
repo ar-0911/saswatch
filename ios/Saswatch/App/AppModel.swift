@@ -90,6 +90,8 @@ final class AppModel {
         case "playlists":
             await spotify.refreshPlaylists()
             pushPlaylists()
+        case "profile":
+            pushProfile()
         case "play":
             guard let uri = e["uri"] as? String else { return }
             let err = await spotify.play(uri: uri)
@@ -98,6 +100,12 @@ final class AppModel {
         default:
             break
         }
+    }
+
+    /// Height, weight, age and sex for the watch's body-composition sensor.
+    func pushProfile() {
+        link.push(["op": "profile", "h": profile.heightCm, "w": profile.weightKg,
+                   "age": profile.age, "female": profile.female] as [String: Any])
     }
 
     func pushPlaylists() {

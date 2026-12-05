@@ -65,6 +65,7 @@ class PassiveDataService : PassiveListenerService() {
             .put("state", info.userActivityState.name)
         info.exerciseInfo?.let { o.put("exercise", it.exerciseType.name) }
         HealthBuffer.append(this, listOf(o))
+        Measure.asleep = info.userActivityState.name == "USER_ACTIVITY_ASLEEP"
         BridgeLog.i("Health: activity ${info.userActivityState.name} ${info.exerciseInfo?.exerciseType?.name ?: ""}")
     }
 }

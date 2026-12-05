@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +70,7 @@ import dev.saswatch.PlaylistStore
 import dev.saswatch.ble.Ams
 import dev.saswatch.ble.AmsClient
 import dev.saswatch.health.HealthGlance
+import dev.saswatch.health.Measure
 import dev.saswatch.health.WorkoutService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,7 +89,7 @@ class WatchActions(
 
 private enum class Sub { Playlists, Apps, Logs }
 
-private const val PAGES = 5 // Now playing, Inbox, Health, Workout, Settings
+private const val PAGES = 6 // Now playing, Inbox, Health, Workout, Measure, Settings
 
 /**
  * The whole watch app: four pages you swipe between (like browser tabs), plus
@@ -114,6 +117,7 @@ fun WatchApp(actions: WatchActions, healthOn: Boolean, healthWaiting: Int) {
                         1 -> InboxPage(active)
                         2 -> HealthPage(healthOn, healthWaiting)
                         3 -> WorkoutPage(actions)
+                        4 -> MeasurePage()
                         else -> SettingsPage(active, actions, healthOn, healthWaiting, open = { sub = it })
                     }
                 }
@@ -516,6 +520,101 @@ private fun WorkoutPage(actions: WatchActions) {
         }
     }
 }
+
+// ---------------------------------------------------------------- Measure
+
+/** Spot checks: blood oxygen and body composition (Samsung's on-demand sensors). */
+@Composable
+private fun MeasurePage() {
+    val st by Measure.state.collectAsState()
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val running = st is Measure.State.Running && !(st as Measure.State.Running).auto
+    // Keep the screen on while measuring, and swallow the back key: for body
+    // composition your fingers rest on the side keys, and a light press mustn't quit.
+    DisposableEffect(running) {
+        view.keepScreenOn = running
+        onDispose { view.keepScreenOn = false }
+    }
+    BackHandler(enabled = running) {}
+
+    Column(
+        Modifier.fillMaxSize().padding(top = 30.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (val s = st) {
+            is Measure.State.Running -> {
+                Label(if (s.kind == Measure.Kind.SPO2) "Blood oxygen" else "Body composition", color = Hud.Text, size = 10.sp)
+                Spacer(Modifier.height(8.dp))
+                Numeral("${(s.progress * 100).roundToInt()}%", 30.sp)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth(0.8f).height(4.dp).background(Hud.Line, CircleShape)) {
+                    Box(Modifier.fillMaxWidth(s.progress.coerceIn(0.02f, 1f)).height(4.dp).background(Hud.Orange, CircleShape))
+                }
+                Spacer(Modifier.height(10.dp))
+                Hint(
+                    s.hint ?: when {
+                        s.auto -> "Overnight reading"
+                        s.kind == Measure.Kind.SPO2 -> "Rest your arm, wrist at heart level. Keep still."
+                        else -> "Rest middle finger on the top key, ring finger on the bottom key. Don't press."
+                    },
+                    warn = s.hint != null,
+                )
+            }
+            is Measure.State.Done -> {
+                Label(if (s.kind == Measure.Kind.SPO2) "Blood oxygen" else "Body composition", color = Hud.Text, size = 10.sp)
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().hudPanel(brackets = false).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    s.lines.forEach { (k, v) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label(k, size = 7.sp, align = TextAlign.Start, modifier = Modifier.weight(1f))
+                            Label(v, color = Hud.OrangeHi, size = 9.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                GridButton("Done", Modifier.fillMaxWidth(0.6f)) { Measure.dismiss() }
+            }
+            is Measure.State.Failed -> {
+                Label(if (s.kind == Measure.Kind.SPO2) "Blood oxygen" else "Body composition", color = Hud.Text, size = 10.sp)
+                Spacer(Modifier.height(10.dp))
+                Hint(s.message, warn = true)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GridButton("Back", Modifier.weight(1f), muted = true) { Measure.dismiss() }
+                    GridButton("Retry", Modifier.weight(1f)) { Measure.dismiss(); Measure.start(ctx, s.kind) }
+                }
+            }
+            Measure.State.Idle -> {
+                val glance by HealthGlance.state.collectAsState()
+                val profile = remember(st) { Measure.profile(ctx) }
+                Label("Measure", color = Hud.Text, size = 10.sp)
+                Spacer(Modifier.height(4.dp))
+                Label(glance.spo2?.let { "Last SpO2 $it%" } ?: "SpO2 · body composition", size = 7.sp)
+                Spacer(Modifier.height(10.dp))
+                GridButton("SpO2 · 30 s", Modifier.fillMaxWidth().height(44.dp)) { Measure.start(ctx, Measure.Kind.SPO2) }
+                Spacer(Modifier.height(6.dp))
+                GridButton("Body · 15 s", Modifier.fillMaxWidth().height(44.dp)) { Measure.start(ctx, Measure.Kind.BODY) }
+                Spacer(Modifier.height(6.dp))
+                Label(
+                    profile?.let { "${it.heightCm.roundToInt()} cm · ${"%.1f".format(it.weightKg)} kg" } ?: "Profile: open iPhone app",
+                    color = if (profile == null) Hud.OrangeText else Hud.Muted, size = 7.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String, warn: Boolean) = Text(
+    text = text,
+    color = if (warn) Hud.OrangeText else Hud.Muted,
+    fontSize = 12.sp,
+    textAlign = TextAlign.Center,
+    maxLines = 3,
+    overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.fillMaxWidth(),
+)
 
 // ---------------------------------------------------------------- Settings
 

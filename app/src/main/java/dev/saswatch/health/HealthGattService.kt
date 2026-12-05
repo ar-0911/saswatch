@@ -214,7 +214,10 @@ class HealthGattService(private val ctx: Context) {
             eventSubscriber = if (on) device else if (device == eventSubscriber) null else eventSubscriber
             BridgeLog.i("Phone app: events ${if (on) "on" else "off"}")
             if (needsResponse) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
-            if (on) PlaylistStore.onPhoneAppLinked()
+            if (on) {
+                PlaylistStore.onPhoneAppLinked()
+                sendEvent("""{"op":"profile"}""") // ask for height/weight/age/sex (for body composition)
+            }
             return true
         }
         subscriber = if (on) device else if (device == subscriber) null else subscriber
@@ -310,7 +313,10 @@ class HealthGattService(private val ctx: Context) {
         if (v[2].toInt() and 0x01 != 0) {
             val json = pushParts.toString(Charsets.UTF_8.name())
             pushParts.reset()
-            runCatching { PlaylistStore.onPush(org.json.JSONObject(json)) }
+            runCatching {
+                val o = org.json.JSONObject(json)
+                if (o.optString("op") == "profile") Measure.onProfile(ctx, o) else PlaylistStore.onPush(o)
+            }
                 .onFailure { BridgeLog.w("Phone app: bad message (${it.message})") }
         }
         return true

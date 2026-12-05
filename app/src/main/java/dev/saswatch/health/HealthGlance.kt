@@ -18,6 +18,7 @@ object HealthGlance {
         val hrvMs: Double? = null,
         val steps: Long? = null,
         val skinC: Double? = null,
+        val spo2: Int? = null,
         val syncedAt: Long = 0L,
         val syncedVia: String = "",
     )
@@ -28,6 +29,7 @@ object HealthGlance {
     fun heartRate(bpm: Int, at: Long) = _state.update { if (at >= it.hrAt) it.copy(hr = bpm, hrAt = at) else it }
     fun hrv(ms: Double) = _state.update { it.copy(hrvMs = ms) }
     fun steps(n: Long) = _state.update { it.copy(steps = n) }
+    fun spo2(v: Int) = _state.update { it.copy(spo2 = v) }
     fun skin(c: Double) = _state.update { it.copy(skinC = c) }
     fun synced(via: String) = _state.update { it.copy(syncedAt = System.currentTimeMillis(), syncedVia = via) }
 }

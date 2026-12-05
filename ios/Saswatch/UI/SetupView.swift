@@ -25,6 +25,8 @@ struct SetupView: View {
             }
             .tint(Hud.orange)
             .hudPanel()
+            // The watch's body-composition sensor needs these; send updates as they change.
+            .onChange(of: [p.heightCm, p.weightKg, Double(p.age), p.female ? 1 : 0]) { model.pushProfile() }
 
             VStack(alignment: .leading, spacing: 12) {
                 HudLabel("Connections")

@@ -42,9 +42,10 @@ struct BodyView: View {
             .hudPanel()
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HudLabel("SpO2 · night avg", size: 9)
-                    Numeral(value: i.spo2Night.map { Fmt.int($0.avg) } ?? "--", unit: "%", size: 26)
-                    HudLabel(i.spo2Night.map { "Low \(Fmt.int($0.low)) · \(Fmt.clock($0.at))" } ?? "Measure on watch", size: 8)
+                    HudLabel(i.spo2Night != nil ? "SpO2 · night avg" : "SpO2 · latest", size: 9)
+                    Numeral(value: i.spo2Night.map { Fmt.int($0.avg) } ?? i.spo2Last.map { Fmt.int($0.value) } ?? "--", unit: "%", size: 26)
+                    HudLabel(i.spo2Night.map { "Low \(Fmt.int($0.low)) · \(Fmt.clock($0.at))" }
+                             ?? i.spo2Last.map { Fmt.ago($0.at) } ?? "Measure on watch", size: 8)
                 }
                 .hudPanel(padding: 12)
                 VStack(alignment: .leading, spacing: 6) {
@@ -91,9 +92,14 @@ struct BodyView: View {
             HStack {
                 StatCell(label: "Body fat", value: i.bia?["fat_pct"].map { Fmt.one($0) + "%" } ?? "--")
                 StatCell(label: "Muscle", value: i.bia?["smm_kg"].map { Fmt.one($0) + " kg" } ?? "--")
-                StatCell(label: "Water", value: i.bia?["tbw_kg"].map { Fmt.one($0) + " kg" } ?? "--")
+                StatCell(label: "Water", value: i.bia?["tbw_kg"].map { Fmt.one($0) + " L" } ?? "--")
             }
-            Text("Measured on the watch: saswatch > Body > Measure, then hold two fingers on the buttons for 15 seconds.")
+            HStack {
+                StatCell(label: "Fat mass", value: i.bia?["fat_kg"].map { Fmt.one($0) + " kg" } ?? "--")
+                StatCell(label: "Lean mass", value: i.bia?["ffm_kg"].map { Fmt.one($0) + " kg" } ?? "--")
+                StatCell(label: "BMR", value: i.bia?["bmr"].map { Fmt.int($0) + " kcal" } ?? "--")
+            }
+            Text("Measured on the watch: swipe to Measure, tap Body, then rest your middle and ring fingers on the two side keys for 15 seconds. Uses your height, weight, age and sex from Setup.")
                 .font(Hud.sans(12)).foregroundStyle(Hud.muted)
         }
         .hudPanel(brackets: false)

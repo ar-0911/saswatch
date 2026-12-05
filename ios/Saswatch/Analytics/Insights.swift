@@ -39,6 +39,8 @@ final class Insights {
     private(set) var baselineRMSSD: Double?
     private(set) var skinDelta: Double?
     private(set) var spo2Night: (avg: Double, low: Double, at: Date)?
+    /// Most recent SpO2 reading of any kind (tap-to-measure or overnight).
+    private(set) var spo2Last: (value: Double, at: Date)?
     private(set) var bia: [String: Double]?
     private(set) var biaDate: Date?
     // History (oldest first, up to 90 days, today last)
@@ -106,9 +108,14 @@ final class Insights {
         skinDelta = zip2(t?.skinNight, skinPrior).map { $0 - $1 }
         let spots = (try? ctx.fetch(FetchDescriptor<SpotCheck>(sortBy: [SortDescriptor(\.ts, order: .reverse)]))) ?? []
         let night = today.addingTimeInterval(-6 * 3600)
-        let sp = spots.filter { $0.kind == "spo2" && $0.ts >= night }.compactMap { s -> (Date, Double)? in
-            (try? JSONSerialization.jsonObject(with: s.json) as? [String: Any])?["v"].flatMap { ($0 as? NSNumber)?.doubleValue }.map { (s.ts, $0) }
+        let spo2s = spots.filter { $0.kind == "spo2" }.compactMap { s -> (Date, Double, Bool)? in
+            guard let o = try? JSONSerialization.jsonObject(with: s.json) as? [String: Any],
+                  let v = (o["v"] as? NSNumber)?.doubleValue else { return nil }
+            return (s.ts, v, (o["auto"] as? Bool) ?? false)
         }
+        spo2Last = spo2s.first.map { ($0.1, $0.0) }
+        // Night = the watch's automatic readings while you slept (not daytime spot checks).
+        let sp = spo2s.filter { $0.2 && $0.0 >= night }.map { ($0.0, $0.1) }
         if let low = sp.min(by: { $0.1 < $1.1 }) { spo2Night = (Analytics.mean(sp.map(\.1)), low.1, low.0) } else { spo2Night = nil }
         if let b = spots.first(where: { $0.kind == "bia" }), let o = try? JSONSerialization.jsonObject(with: b.json) as? [String: Any] {
             bia = o.compactMapValues { ($0 as? NSNumber)?.doubleValue }; biaDate = b.ts
