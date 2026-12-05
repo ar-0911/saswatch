@@ -1,0 +1,10 @@
+// Copy to Local.xcconfig (git-ignored) and fill in.
+// DEVELOPMENT_TEAM: Xcode > Settings > Accounts > your Personal Team id (10 characters).
+DEVELOPMENT_TEAM = ABCDE12345
+// Must be unique across all Apple accounts; add something personal if Xcode complains.
+SASWATCH_BUNDLE_ID = dev.saswatch.phone
+// From developer.spotify.com/dashboard > your app > Settings. Not a secret.
+SPOTIFY_CLIENT_ID = 0123456789abcdef0123456789abcdef
+// The Cloudflare Worker host (no https://) and the PHONE_TOKEN you set with wrangler.
+RELAY_HOST = saswatch-relay.example.workers.dev
+PHONE_TOKEN = paste-phone-token-here

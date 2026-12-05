@@ -1,0 +1,51 @@
+# XcodeGen spec: generates Saswatch.xcodeproj from this file, so the project is
+# plain text in git (like Terraform generating a plan instead of clicking in a UI).
+# On the Mac:  brew install xcodegen && cd ios && xcodegen
+name: Saswatch
+options:
+  bundleIdPrefix: dev.saswatch
+  deploymentTarget:
+    iOS: "18.0"
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Saswatch:
+    type: application
+    platform: iOS
+    sources:
+      - path: Saswatch
+    settings:
+      base:
+        INFOPLIST_FILE: Saswatch/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Saswatch/Saswatch.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: $(SASWATCH_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+  SaswatchTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SaswatchTests
+    dependencies:
+      - target: Saswatch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(SASWATCH_BUNDLE_ID).tests
+schemes:
+  Saswatch:
+    build:
+      targets:
+        Saswatch: all
+        SaswatchTests: [test]
+    test:
+      targets:
+        - SaswatchTests
