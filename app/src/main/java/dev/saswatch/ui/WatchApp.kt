@@ -190,7 +190,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
     ) {
         ProgressRing(progress)
         Column(
-            Modifier.fillMaxSize().padding(top = 26.dp, start = 22.dp, end = 22.dp),
+            Modifier.fillMaxSize().padding(top = 22.dp, start = 22.dp, end = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (m.connected) {
@@ -222,7 +222,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
                 }
                 RoundButton(Glyph.Next, 44.dp) { AmsClient.send(Ams.CMD_NEXT) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(Hud.Panel)
@@ -238,7 +238,7 @@ private fun NowPlayingPage(active: Boolean, onPlaylists: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             Label(
-                m.volume?.let { "Vol ${(it * 100).roundToInt()} · turn bezel" } ?: "Turn bezel for volume",
+                m.volume?.let { "Vol ${(it * 100).roundToInt()}" } ?: "Bezel · vol",
                 size = 7.sp,
             )
         }
@@ -383,6 +383,7 @@ private fun HealthPage(healthOn: Boolean, waiting: Int) {
             val r1 = size.width / 2 - 14.dp.toPx()
             val r2 = size.width / 2 - 7.dp.toPx()
             for (i in 0 until 40) {
+                if (i in 18..21) continue // gap at the top for the page dots
                 val a = (-PI * 0.75 - PI / 2 + i * (1.5 * PI / 39)).toFloat()
                 val c = if (i < lit) Hud.Orange else Hud.Line
                 drawLine(
@@ -472,7 +473,7 @@ private fun SettingsPage(active: Boolean, actions: WatchActions, healthOn: Boole
             Text(status, color = Hud.Dim, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         item { ToggleRow("Bridge", if (bridgeOn) "iPhone link on" else "Tap to start", bridgeOn) { if (bridgeOn) actions.stopBridge() else actions.startBridge() } }
-        item { ToggleRow("Health sync", if (healthOn) "$waiting waiting · BT + relay" else "Tap to turn on", healthOn, actions.toggleHealth) }
+        item { ToggleRow("Health sync", if (healthOn) "$waiting waiting" else "Tap to turn on", healthOn, actions.toggleHealth) }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GridButton("Apps · ${allowed.size}", Modifier.weight(1f)) { open(Sub.Apps) }
