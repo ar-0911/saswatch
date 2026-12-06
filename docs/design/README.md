@@ -32,6 +32,13 @@ Each screen has a PNG preview (2×) and its HTML source. The HTML opens in any b
 
 The built watch app adds two pages that follow the same style: **Workout** (Run/Walk/Ride/Hike grid, then live time, HR, distance and pace) and **Measure** (SpO2 and body composition, with progress and fix-it hints).
 
+### The built watch app (screenshots from the real watch)
+
+| | | | |
+|---|---|---|---|
+| ![Now playing](watch-app/1-now-playing.png)<br>Now playing | ![Inbox](watch-app/2-inbox.png)<br>Inbox | ![Health](watch-app/3-health.png)<br>Health | ![Playlists](watch-app/playlists.png)<br>Playlists |
+| ![Workout](watch-app/4-workout.png)<br>Workout | ![Measure](watch-app/5-measure.png)<br>Measure | ![Settings](watch-app/6-settings.png)<br>Settings | |
+
 ## App icon
 
 <img src="../../ios/Saswatch/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="160" alt="saswatch icon">
