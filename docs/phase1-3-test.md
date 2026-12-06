@@ -27,7 +27,7 @@ Do the steps in order. Each one has a "you should see" check. If one fails, stop
    ```
 
    ```bash
-   adb connect 192.168.29.195:PORT
+   adb connect <watch-ip>:PORT
    ```
 
    ```bash

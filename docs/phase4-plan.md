@@ -1,6 +1,6 @@
 # Phase 4 plan: health data into Apple Health
 
-Status: **plan only, no code yet** (written 2 Dec 2026). Phase 4 needs decisions and hardware steps from Adi before any code is worth writing, and it builds on a working Phase 1–3 link.
+Status: **historical.** Written 2 Dec 2026 before any health code; the built design differs (iPhone app over BLE + optional relay, no Android hub). See [SETUP.md](SETUP.md) for what exists now. Phase 4 needs decisions and hardware steps from the owner before any code is worth writing, and it builds on a working Phase 1–3 link.
 
 ## Goal (from the brief)
 
@@ -29,7 +29,7 @@ iPhone apps can only write to Apple Health with **HealthKit**, inside an iOS app
 2. **iOS app (Swift, SwiftUI, HealthKit)**: background fetch from the Worker, write samples to HealthKit with de-duplication (sample UUIDs), and later the stress/readiness widget (WidgetKit).
 3. **Producer**: Option B = a `HealthSync` part of our watch app (Health Services passive monitoring, batched upload on Wi‑Fi). Option A = a small F41 Android app (Health Connect reader).
 
-## Questions for Adi before Phase 4 starts
+## Open questions before Phase 4 started
 
 1. Option A (F41 + watch reset) or Option B (watch uploads directly)?
 2. Cloudflare: which account/zone, and is a `*.workers.dev` URL fine?

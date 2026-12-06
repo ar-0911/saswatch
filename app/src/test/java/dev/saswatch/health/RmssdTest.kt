@@ -21,7 +21,7 @@ class RmssdTest {
     }
 
     @Test fun realWindowFromWatch() {
-        // Window 2 from Adi's watch, 3 Dec: was 200 ms before cleaning.
+        // Window 2 from a real watch, 3 Dec: was 200 ms before cleaning.
         val ibi = listOf(957,925,962,1064,1066,860,912,965,971,987,971,950,933,946,999,967,891,918,832,813,808,826,853,815,837,843,818,783,897,906,979,1016,969,997,954,924,919,925,855,1479,761,1457,815,831,846,841,835,887,878)
         val r = SamsungSensors.rmssd(ibi)!!
         assertTrue("rmssd=$r", r in 20.0..60.0)

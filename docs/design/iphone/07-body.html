@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Body sensors</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF8A3D}a:hover{color:#FFA866}
+.grid{background-image:linear-gradient(rgba(255,255,255,0.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.035) 1px,transparent 1px);background-size:20px 20px}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:10px;height:10px;border-color:#FF7A1A;border-style:solid;opacity:.9}
+.hud::before{top:-1px;left:-1px;border-width:1.5px 0 0 1.5px}
+.hud::after{bottom:-1px;right:-1px;border-width:0 1.5px 1.5px 0}
+</style>
+</helmet>
+<div class="grid" style="width: 390px; height: 844px; box-sizing: border-box; background-color: #000000; color: #F4F4F5; font-family: Inter, system-ui, sans-serif; padding: 56px 20px 24px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <a href="Main.dc.html" aria-label="Back to Today" style="width: 44px; height: 44px; border-radius: 4px; border: 1px solid #26262A; background: #0A0A0C; display: flex; align-items: center; justify-content: center; color: #F4F4F5">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
+    </a>
+    <h1 style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.18em">06 · BODY</h1>
+    <span style="width: 44px"></span>
+  </div>
+  <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px dashed #5A2A0C; border-radius: 3px; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #FFA866">EXPERIMENTAL · SAMSUNG SENSOR KIT</span>
+
+  <section aria-label="Heart rate variability" class="hud" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.16em; color: #8A8A93">HRV · OVERNIGHT</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 500; line-height: 1; letter-spacing: -0.03em; text-shadow: 0 0 16px rgba(255,122,26,0.35)">48<span style="font-size: 11px; color: #8A8A93; letter-spacing: 0.1em"> MS</span></span>
+      </div>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; color: #FFA866">IN YOUR RANGE</span>
+    </div>
+    <svg width="100%" height="46" viewBox="0 0 310 46" preserveAspectRatio="none" role="img" aria-label="HRV for the last 14 nights, within your normal band">
+      <rect x="0" y="12" width="310" height="20" fill="rgba(255,122,26,0.08)"></rect>
+      <path d="M0 26 L24 22 L48 24 L72 18 L96 20 L120 28 L144 30 L168 24 L192 20 L216 16 L240 18 L264 22 L288 19 L310 17" fill="none" stroke="#FF7A1A" stroke-width="2" style="filter: drop-shadow(0 0 5px rgba(255,122,26,0.6))"></path>
+    </svg>
+  </section>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+    <div class="hud" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">SPO2 · NIGHT AVG</span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 500; line-height: 1">96<span style="font-size: 11px; color: #8A8A93"> %</span></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.1em; color: #8A8A93">LOW 92 · 03:10</span>
+    </div>
+    <div class="hud" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">SKIN TEMP · Δ</span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 500; line-height: 1">+0.3<span style="font-size: 11px; color: #8A8A93"> °C</span></span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.1em; color: #8A8A93">VS 14-NIGHT BASE</span>
+    </div>
+  </div>
+
+  <section aria-label="Stress responses from skin sensor" class="hud" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between"><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.16em; color: #8A8A93">EDA · STRESS RESPONSES</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.12em; color: #F4F4F5">07 TODAY</span></div>
+    <div role="img" aria-label="Seven stress responses today, clustered around midday" style="position: relative; height: 26px; border-bottom: 1px solid #26262A">
+      <span style="position: absolute; left: 14%; bottom: 0; width: 2px; height: 10px; background: #B8520E"></span>
+      <span style="position: absolute; left: 38%; bottom: 0; width: 2px; height: 16px; background: #FF7A1A"></span>
+      <span style="position: absolute; left: 44%; bottom: 0; width: 2px; height: 24px; background: #FFB27A; box-shadow: 0 0 8px rgba(255,178,122,0.8)"></span>
+      <span style="position: absolute; left: 47%; bottom: 0; width: 2px; height: 18px; background: #FF7A1A"></span>
+      <span style="position: absolute; left: 52%; bottom: 0; width: 2px; height: 12px; background: #B8520E"></span>
+      <span style="position: absolute; left: 71%; bottom: 0; width: 2px; height: 14px; background: #FF7A1A"></span>
+      <span style="position: absolute; left: 86%; bottom: 0; width: 2px; height: 8px; background: #B8520E"></span>
+    </div>
+    <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.08em; color: #8A8A93"><span>06:00</span><span>12:00</span><span>18:00</span><span>NOW</span></div>
+  </section>
+
+  <section aria-label="Body composition" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between"><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.16em; color: #8A8A93">BODY COMPOSITION</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: #8A8A93">LAST · 28.11</span></div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-family: 'JetBrains Mono', monospace">
+      <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 9px; letter-spacing: 0.14em; color: #8A8A93">BODY FAT</span><span style="font-size: 16px">[FAT %]</span></div>
+      <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 9px; letter-spacing: 0.14em; color: #8A8A93">MUSCLE</span><span style="font-size: 16px">[KG]</span></div>
+      <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-size: 9px; letter-spacing: 0.14em; color: #8A8A93">WATER</span><span style="font-size: 16px">[KG]</span></div>
+    </div>
+    <span style="font-size: 12px; color: #8A8A93">Measured on the watch: hold two fingers on the buttons for 15 seconds.</span>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -88,7 +88,7 @@ brew install --cask android-studio
 brew install --cask temurin@21
 ```
 
-Why the second one: the current Android Studio bundles **Java 25**, but the Gradle version we pin (8.11.1) only runs on Java 17–23. Java 21 sits next to it and the build uses that. (Checked on Adi's Mac, 1 Dec 2026.)
+Why the second one: the current Android Studio bundles **Java 25**, but the Gradle version we pin (8.11.1) only runs on Java 17–23. Java 21 sits next to it and the build uses that. (Checked 1 Dec 2026.)
 
 Tip: macOS zsh doesn't treat `#` as a comment when you paste commands. Run `echo 'setopt interactivecomments' >> ~/.zshrc` once so the commented commands in this guide paste cleanly.
 
@@ -109,7 +109,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 # Build with Java 21 (not Android Studio's bundled Java 25, which Gradle 8.11.1 can't run on)
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
-# Make Java use IPv4. Without this, the Gradle download timed out on Adi's home network
+# Make Java use IPv4. Without this, the Gradle download timed out on one home network
 # (curl worked fine; root cause [UNVERIFIED])
 export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
 ```
@@ -203,7 +203,7 @@ Tips:
 
 ```bash
 cd ~/code/saswatch
-adb connect 192.168.29.195:<port>   # your watch's IP; the port changes on every reconnect
+adb connect <watch-ip>:<port>   # your watch's IP; the port changes on every reconnect
 ./gradlew installDebug              # build the debug APK and install it on the connected watch
 make run       # builds the APK, installs it, and launches it on the watch
 make logs      # in a second tab: streams the app's log lines

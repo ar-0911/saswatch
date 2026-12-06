@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workout</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+a{color:#FF8A3D}a:hover{color:#FFA866}
+.grid{background-image:linear-gradient(rgba(255,255,255,0.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.035) 1px,transparent 1px);background-size:20px 20px}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:10px;height:10px;border-color:#FF7A1A;border-style:solid;opacity:.9}
+.hud::before{top:-1px;left:-1px;border-width:1.5px 0 0 1.5px}
+.hud::after{bottom:-1px;right:-1px;border-width:0 1.5px 1.5px 0}
+</style>
+</helmet>
+<div class="grid" style="width: 390px; height: 844px; box-sizing: border-box; background-color: #000000; color: #F4F4F5; font-family: Inter, system-ui, sans-serif; padding: 56px 20px 24px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+  <div style="display: flex; align-items: center; justify-content: space-between">
+    <a href="Fitness.dc.html" aria-label="Back to Fitness" style="width: 44px; height: 44px; border-radius: 4px; border: 1px solid #26262A; background: #0A0A0C; display: flex; align-items: center; justify-content: center; color: #F4F4F5">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>
+    </a>
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+      <h1 style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.18em">OUTDOOR RUN</h1>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: #8A8A93">WED 02.12 · 18:42</span>
+    </div>
+    <span style="width: 44px"></span>
+  </div>
+
+  <div class="hud" role="img" aria-label="Route map of a 5.2 kilometre loop, coloured by heart rate" style="height: 210px; border: 1px solid #1E1E22; border-radius: 4px; background: #060607; position: relative; overflow: hidden">
+    <svg width="350" height="210" viewBox="0 0 350 210" aria-hidden="true" style="position: absolute; inset: 0">
+      <path d="M0 60 L350 40 M0 150 L350 170 M80 0 L100 210 M240 0 L220 210 M0 105 L350 110" stroke="#16161A" stroke-width="6" fill="none"></path>
+      <path d="M70 160 C60 120 80 80 120 70 S200 40 240 60 S300 110 280 150 S200 190 150 180 S80 185 70 160" fill="none" stroke="#5A2A0C" stroke-width="5" stroke-linecap="round"></path>
+      <path d="M120 70 S200 40 240 60 S300 110 280 150" fill="none" stroke="#FF7A1A" stroke-width="5" stroke-linecap="round" style="filter: drop-shadow(0 0 6px rgba(255,122,26,0.8))"></path>
+      <circle cx="70" cy="160" r="6" fill="#000" stroke="#FFB27A" stroke-width="2"></circle>
+    </svg>
+    <span style="position: absolute; left: 12px; bottom: 10px; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; color: #8A8A93">BRIGHT = HIGHER HR</span>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #1E1E22; border-radius: 4px; background: rgba(10,10,12,0.85)">
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #1E1E22; border-bottom: 1px solid #1E1E22"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">DISTANCE</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500">5.20</span></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #1E1E22; border-bottom: 1px solid #1E1E22"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">TIME</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500">28:14</span></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid #1E1E22"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">PACE /KM</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500">5:26</span></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #1E1E22"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">AVG HR</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500; color: #FFB27A">152</span></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px; border-right: 1px solid #1E1E22"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">ELEV +</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500">38 M</span></div>
+    <div style="padding: 12px; display: flex; flex-direction: column; gap: 4px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.16em; color: #8A8A93">KCAL</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 500">344</span></div>
+  </div>
+
+  <section aria-label="Heart rate during the run" class="hud" style="border: 1px solid #1E1E22; background: rgba(10,10,12,0.85); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.16em; color: #8A8A93">HEART RATE · PACE</span>
+    <svg width="100%" height="90" viewBox="0 0 310 90" preserveAspectRatio="none" role="img" aria-label="Heart rate rising to about 165 in the middle of the run while pace stays steady">
+      <rect x="0" y="0" width="310" height="22" fill="rgba(255,122,26,0.06)"></rect>
+      <path d="M0 80 L20 60 L40 50 L60 46 L90 42 L120 34 L150 26 L180 22 L210 28 L240 34 L270 30 L300 20 L310 18" fill="none" stroke="#FF7A1A" stroke-width="2" style="filter: drop-shadow(0 0 5px rgba(255,122,26,0.6))"></path>
+      <path d="M0 58 L310 56" fill="none" stroke="#8A8A93" stroke-width="1.2" stroke-dasharray="3 3"></path>
+    </svg>
+    <div style="display: flex; gap: 14px; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.12em; color: #8A8A93"><span style="color: #FF8A3D">━ HR</span><span>┅ PACE</span></div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
