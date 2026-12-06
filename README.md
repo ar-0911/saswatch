@@ -4,6 +4,8 @@ Make a **Samsung Galaxy Watch8 Classic** (Wear OS 7 / One UI Watch 9, API 37) wo
 
 Personal project, built for fun and learning. Claude writes most of the code and explains it. Adi reviews, runs and tests on real hardware.
 
+> **Want to use it yourself?** Follow [SETUP.md](SETUP.md). Screen designs and screenshots are in [design/](design).
+
 > **Status (2 Dec 2026):** Phase 0 done. Phases 1a–3 code written and compiling, **not yet tested with the iPhone**: follow [docs/phase1-3-test.md](docs/phase1-3-test.md). Phase 4 is a plan: [docs/phase4-plan.md](docs/phase4-plan.md). New Mac? Start with [docs/phase0-setup.md](docs/phase0-setup.md).
 
 ---

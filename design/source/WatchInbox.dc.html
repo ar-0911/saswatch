@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watch: Inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.m{font-family:'JetBrains Mono',monospace}
+.lbl{font-family:'JetBrains Mono',monospace;font-size:15px;letter-spacing:0.16em;color:#8A8A93}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:12px;height:12px;border-color:#FF7A1A;border-style:solid;opacity:.9}
+.hud::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+.hud::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.face{width:480px;height:480px;border-radius:50%;background:#000;color:#F4F4F5;font-family:Inter,system-ui,sans-serif;position:relative;overflow:hidden;box-shadow:0 0 0 10px #141416,0 0 0 12px #26262A;background-image:linear-gradient(rgba(255,255,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.03) 1px,transparent 1px);background-size:24px 24px}
+.btn{display:flex;align-items:center;justify-content:center;border-radius:50%;border:1.5px solid #26262A;background:#0A0A0C;color:#F4F4F5}
+</style>
+</helmet>
+<div style="width:500px;height:500px;display:flex;align-items:center;justify-content:center;background:#000">
+<div class="face" role="img" aria-label="Three recent iPhone notifications: WhatsApp, Slack, Gmail">
+
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:44px;box-sizing:border-box">
+  <span class="lbl" style="font-size:14px;color:#F4F4F5">INBOX · <span style="color:#FFA866">03</span></span>
+  <div style="margin-top:18px;width:350px;display:flex;flex-direction:column;gap:10px">
+<div class="hud" style="box-sizing:border-box;padding:14px 16px;border:1px solid #1E1E22;border-radius:6px;background:rgba(10,10,12,0.9);display:flex;gap:14px;align-items:flex-start">
+      <span class="m" style="flex:none;width:40px;height:40px;border-radius:50%;background:#2E7D4F;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">WA</span>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1"><div style="display:flex;justify-content:space-between"><span class="m" style="font-size:12px;letter-spacing:0.14em;color:#8A8A93">WHATSAPP</span><span class="m" style="font-size:12px;color:#5C5C66">2M</span></div>
+      <span style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Mom</span><span style="font-size:16px;color:#B4B4BC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Did you eat lunch?</span></div></div>
+<div class="hud" style="box-sizing:border-box;padding:14px 16px;border:1px solid #1E1E22;border-radius:6px;background:rgba(10,10,12,0.9);display:flex;gap:14px;align-items:flex-start">
+      <span class="m" style="flex:none;width:40px;height:40px;border-radius:50%;background:#6B3FA0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">SL</span>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1"><div style="display:flex;justify-content:space-between"><span class="m" style="font-size:12px;letter-spacing:0.14em;color:#8A8A93">SLACK</span><span class="m" style="font-size:12px;color:#5C5C66">14M</span></div>
+      <span style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#infra-alerts</span><span style="font-size:16px;color:#B4B4BC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Deploy to prod finished ✔</span></div></div>
+<div class="hud" style="box-sizing:border-box;padding:14px 16px;border:1px solid #1E1E22;border-radius:6px;background:rgba(10,10,12,0.9);display:flex;gap:14px;align-items:flex-start">
+      <span class="m" style="flex:none;width:40px;height:40px;border-radius:50%;background:#B3261E;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600">GM</span>
+      <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1"><div style="display:flex;justify-content:space-between"><span class="m" style="font-size:12px;letter-spacing:0.14em;color:#8A8A93">GMAIL</span><span class="m" style="font-size:12px;color:#5C5C66">1H</span></div>
+      <span style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Cloudflare</span><span style="font-size:16px;color:#B4B4BC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Your Worker usage report</span></div></div>
+  </div>
+  <span class="lbl" style="margin-top:14px;font-size:11px">TAP TO READ · SWIPE TO DISMISS</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":500,"height":500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

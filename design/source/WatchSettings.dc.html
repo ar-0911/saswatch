@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watch: Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#000}
+.m{font-family:'JetBrains Mono',monospace}
+.lbl{font-family:'JetBrains Mono',monospace;font-size:15px;letter-spacing:0.16em;color:#8A8A93}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:12px;height:12px;border-color:#FF7A1A;border-style:solid;opacity:.9}
+.hud::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+.hud::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.face{width:480px;height:480px;border-radius:50%;background:#000;color:#F4F4F5;font-family:Inter,system-ui,sans-serif;position:relative;overflow:hidden;box-shadow:0 0 0 10px #141416,0 0 0 12px #26262A;background-image:linear-gradient(rgba(255,255,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.03) 1px,transparent 1px);background-size:24px 24px}
+.btn{display:flex;align-items:center;justify-content:center;border-radius:50%;border:1.5px solid #26262A;background:#0A0A0C;color:#F4F4F5}
+</style>
+</helmet>
+<div style="width:500px;height:500px;display:flex;align-items:center;justify-content:center;background:#000">
+<div class="face" role="img" aria-label="Settings: iPhone connected, notification and health toggles, app list and diagnostics">
+
+<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:44px;box-sizing:border-box">
+  <span class="lbl" style="font-size:14px;color:#F4F4F5">SETTINGS</span>
+  <div class="m" style="margin-top:12px;display:flex;align-items:center;gap:10px;height:40px;padding:0 18px;border:1px solid #5A2A0C;border-radius:20px;font-size:13px;letter-spacing:0.14em;color:#FFB27A"><span style="width:9px;height:9px;border-radius:50%;background:#FF7A1A;box-shadow:0 0 10px #FF7A1A"></span>IPHONE · LINKED</div>
+  <div style="margin-top:14px;width:340px;display:flex;flex-direction:column;gap:10px">
+<div style="height:70px;box-sizing:border-box;padding:0 18px;border:1px solid #1E1E22;border-radius:6px;background:rgba(10,10,12,0.9);display:flex;align-items:center;justify-content:space-between">
+      <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:19px;font-weight:500">Notifications</span><span class="m" style="font-size:11px;letter-spacing:0.14em;color:#8A8A93">4 APPS ALLOWED</span></div>
+      <span style="position:relative;width:52px;height:29px;border-radius:15px;background:#FF7A1A;box-shadow:0 0 12px rgba(255,122,26,0.5)"><span style="position:absolute;top:3px;left:26px;background:#000;width:23px;height:23px;border-radius:50%"></span></span></div>
+<div style="height:70px;box-sizing:border-box;padding:0 18px;border:1px solid #1E1E22;border-radius:6px;background:rgba(10,10,12,0.9);display:flex;align-items:center;justify-content:space-between">
+      <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:19px;font-weight:500">Health sync</span><span class="m" style="font-size:11px;letter-spacing:0.14em;color:#8A8A93">412 WAITING · BT + RELAY</span></div>
+      <span style="position:relative;width:52px;height:29px;border-radius:15px;background:#FF7A1A;box-shadow:0 0 12px rgba(255,122,26,0.5)"><span style="position:absolute;top:3px;left:26px;background:#000;width:23px;height:23px;border-radius:50%"></span></span></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="btn m" style="border-radius:6px;height:62px;font-size:13px;letter-spacing:0.14em">APPS</div>
+      <div class="btn m" style="border-radius:6px;height:62px;font-size:13px;letter-spacing:0.14em;color:#8A8A93">LOGS</div>
+    </div>
+  </div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":500,"height":500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
