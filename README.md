@@ -4,7 +4,7 @@
 
 Use a **Samsung Galaxy Watch** with an **iPhone**: notifications, calls, music control, health tracking and your own health scores. Samsung doesn't support this pairing. saswatch makes it work with two sideloaded apps and no paid services.
 
-Built and tested on a Galaxy Watch8 Classic (Wear OS 7 / One UI Watch 9) with an iPhone 18 Pro (iOS 27). It's a personal project, shared as-is.
+Built and tested on a Galaxy Watch8 Classic (Wear OS 7 / One UI Watch 9) with an iPhone 18 Pro (iOS 27).
 
 **→ Want to run it yourself? Start with the [setup guide](docs/SETUP.md).**
 
