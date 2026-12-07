@@ -1,138 +1,133 @@
 # saswatch
 
-Make a **Samsung Galaxy Watch8 Classic** (Wear OS 7 / One UI Watch 9, API 37) work with an **iPhone 18 Pro** (iOS 27): notifications, calls, media control, and later health data into Apple Health. No paid third‑party app, no App Store, sideload only.
+<img src="ios/Saswatch/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="96" align="right" alt="saswatch icon">
 
+Use a **Samsung Galaxy Watch** with an **iPhone**: notifications, calls, music control, health tracking and your own health scores. Samsung doesn't support this pairing. saswatch makes it work with two sideloaded apps and no paid services.
 
-> **Status:** Phase 0 (setup + hello world). Start with [docs/phase0-setup.md](docs/phase0-setup.md).
+Built and tested on a Galaxy Watch8 Classic (Wear OS 7 / One UI Watch 9) with an iPhone 18 Pro (iOS 27).
+
+**→ Want to run it yourself? Start with the [setup guide](docs/SETUP.md).**
+
+<p>
+<img src="docs/design/watch/01-now-playing.png" width="200" alt="Watch: now playing">
+<img src="docs/design/watch/04-health.png" width="200" alt="Watch: health">
+<img src="docs/design/iphone/01-today-dark.png" width="185" alt="iPhone: today">
+<img src="docs/design/iphone/07-body.png" width="185" alt="iPhone: body">
+</p>
+
+More screens: [docs/design](docs/design/README.md).
 
 ---
 
-## How it works (the key idea)
+## What it does
 
-iOS has three Bluetooth Low Energy (BLE) services **built in**, offered to any accessory that has **bonded** (paired with encryption) with the iPhone:
+**On the watch** (Wear OS app, Kotlin + Compose)
+- iPhone notifications as native watch notifications, with pop-ups, per-app badges, and an allowlist of which apps may notify.
+- Incoming calls ring on the watch. Answer or decline from your wrist; audio stays on the phone or earbuds.
+- Music control for whatever plays on the iPhone: play/pause, skip, like, and volume on the bezel. Spotify playlists can be browsed and started from the watch.
+- Health data straight from the sensors: heart rate, beat-to-beat HRV, skin conductance (EDA, a stress signal), skin temperature, steps and calories.
+- Workouts (run, walk, ride, hike) with GPS route, pace and heart rate.
+- Spot checks: blood oxygen (SpO2) and body composition (fat, muscle, water, BMR). SpO2 is also attempted hourly while you sleep.
 
-| iOS service | What it gives us | Networking analogy |
-|---|---|---|
-| **ANCS** (Apple Notification Center Service) | Every notification, plus "positive/negative action" (answer/decline a call, dismiss) | A pub/sub topic you subscribe to, with a small RPC endpoint for details and actions |
-| **AMS** (Apple Media Service) | Now playing info, play/pause/skip/volume | Same pattern, for media |
-| **CTS** (Current Time Service) | The phone's clock | NTP, basically. Optional, the watch keeps its own time |
+**On the iPhone** (SwiftUI app)
+- Pulls the watch's data over Bluetooth, end-to-end encrypted, and keeps it on the phone.
+- Its own scores: recovery, sleep stages and score, stress through the day, HR zones, training load, VO2 max estimate, trends and weekly report.
+- Writes to Apple Health: heart rate, steps, SpO2, body fat, lean mass, and workouts with routes.
+- Serves your Spotify playlists to the watch.
 
-So for Phases 1–3 the **iPhone needs no app**. Our Wear OS app on the watch is the BLE client. This is the same mechanism Garmin, Pebble and Fitbit use.
+**Optional:** a Cloudflare Worker relay, so the watch can sync over Wi‑Fi when the iPhone isn't nearby. It only ever holds encrypted batches, for 30 days at most.
+
+## How it works
+
+iOS shares notifications (**ANCS**) and media controls (**AMS**) over Bluetooth Low Energy with any accessory that pairs with it. That's how fitness bands do it. The watch app pretends to be such an accessory, so the iPhone needs no app for notifications, calls and music.
+
+Health data goes the other way. The watch app also runs its own Bluetooth service, which the iPhone app connects to and pulls encrypted batches from.
 
 ```
- iPhone 18 Pro (ANCS / AMS / CTS, built into iOS)
-        ▲
-        │ BLE, bonded + encrypted
-        │
- Galaxy Watch8 Classic: our Wear OS app (Kotlin)
-   - foreground BLE service       - ANCS client -> native notifications
-   - reconnect / bonding manager  - AMS client  -> media controls
-
- Phase 4 only:
- Watch ──BT (at home)──► Galaxy F41 hub (Samsung Health + our small app)
-                              └─HTTPS─► Cloudflare Worker relay ◄─HTTPS─ iOS app (HealthKit)
+                 ┌────────────── iPhone ──────────────┐
+                 │  iOS (built in)    saswatch app    │
+                 │  ANCS · AMS        scores, charts, │
+                 │                    Apple Health,   │
+                 │                    Spotify API     │
+                 └────▲─────────────────▲─────────────┘
+       notifications, │                 │ health batches (AES-GCM),
+       calls, media   │ BLE             │ playlists, body profile
+                 ┌────┴─────────────────┴─────────────┐
+                 │        Galaxy Watch: saswatch      │
+                 │ ANCS/AMS client · health GATT svc  │
+                 │ Health Services · Samsung sensors  │
+                 └───────────────┬────────────────────┘
+                                 │ Wi‑Fi (optional)
+                         Cloudflare Worker relay ──► iPhone app
 ```
 
----
-
-## Phases
-
-| Phase | Deliverable | Done when… | Status |
-|---|---|---|---|
-| **0. Setup** | Dev environment + hello world sideloaded to the watch | `adb devices` lists the watch and the app launches | 🔨 in progress |
-| **1a. Spike** | Decide how the connection starts (Plan A vs B), bond with the iPhone, read ANCS | One iPhone notification is logged on the watch | ⏳ |
-| **1b. Notifications + calls** | Native Wear OS notifications from ANCS, dismiss, answer/decline calls | A WhatsApp message and a call are handled from the watch | ⏳ |
-| **2. Media** | AMS now‑playing screen + controls | Spotify on the iPhone is controllable from the watch | ⏳ |
-| **3. Reliability** | Foreground service, auto‑reconnect, battery tuning, start on boot | Survives a day of normal use | ⏳ |
-| **4a. Health → Apple Health** | HR, steps, calories, workouts | Data appears in Apple Health | ⏳ |
-| **4b. HRV + stress score** | HRV to Apple Health + our stress score | Score shows on the iPhone | ⏳ |
-| **4c. Sleep** | Sleep sessions/stages → Apple Health | Last night appears in Apple Health | ⏳ |
-| **4d. Readiness score** | Energy Score‑like widget | Daily score widget on the iPhone | ⏳ |
-
-### Must have
-1. iPhone notifications on the watch, with dismiss.
-2. Incoming calls ring on the watch; answer or decline from the watch. Call audio stays on the iPhone or earbuds.
-3. Spotify control: now playing, play/pause, skip, volume.
-4. Reliable background connection: auto‑reconnect and acceptable battery drain.
-
-### Out of scope
-- ECG and blood pressure.
-- Call audio through the watch speaker (Wear OS doesn't let third‑party apps act as a Bluetooth hands‑free device).
-- Play Store / App Store publishing.
-
----
-
-## Decisions log
-
-| Date | Decision |
-|---|---|
-| 1 Dec 2026 | Repo: `saswatch`, private, personal GitHub. |
-| 1 Dec 2026 | **Plan A first:** the watch advertises as a BLE peripheral with an ANCS service solicitation, and Adi pairs it from iPhone Settings → Bluetooth. **Plan B** (a tiny iOS companion app) only if Plan A fails. **[UNVERIFIED]** that iOS 27 shows and bonds the watch this way. Phase 1a tests it. |
-| 1 Dec 2026 | **No paid Apple developer account.** If an iOS app is ever needed, use a free Apple ID (apps must be re‑signed every 7 days). |
-| 1 Dec 2026 | **Notification allowlist must be configurable** (editable on the watch / via config), not hard‑coded. Starting set: **phone calls, WhatsApp, Slack, Gmail** (Gmail tentative). Built in Phase 1b. |
-| 1 Dec 2026 | **Battery drain must be measured**, not guessed. Phase 0 records a baseline day ([setup guide, Part E](docs/phase0-setup.md#part-e-record-a-battery-baseline)); Phases 1–3 compare against it. No fixed budget yet. |
-| 1 Dec 2026 | Watch factory reset is acceptable. Note: after a reset the watch needs an **Android phone (the F41)** to finish setup, so the guide recommends **not** resetting if the watch still works. |
-| 1 Dec 2026 | Galaxy F41 is only needed for Phase 4 (unless the watch is reset). |
-
----
+More detail: [docs/how-the-bridge-works.md](docs/how-the-bridge-works.md).
 
 ## Repo layout
 
 ```
 saswatch/
-├── README.md                     ← you are here
-├── Makefile                      ← make build | install | run | logs | battery
+├── README.md
+├── Makefile                 make build | install | run | logs | connect | battery
 ├── docs/
-│   ├── phase0-setup.md           ← Mac + watch setup, factory reset, adb over Wi-Fi
-│   └── hello-world-explained.md  ← every file in this repo explained
-├── settings.gradle.kts           ← which modules exist, where libraries come from
-├── build.gradle.kts              ← plugin versions for all modules
-├── gradle/libs.versions.toml     ← pinned dependency versions
-├── gradlew, gradle/wrapper/      ← pinned Gradle (8.11.1), auto-downloaded
-└── app/                          ← the Wear OS app
-    ├── build.gradle.kts
-    └── src/main/
-        ├── AndroidManifest.xml
-        ├── java/dev/saswatch/MainActivity.kt
-        └── res/
+│   ├── SETUP.md             ← start here: full setup from scratch
+│   ├── design/              iPhone + watch designs (PNG + HTML) and design tokens
+│   ├── how-the-bridge-works.md
+│   ├── phase0-setup.md      detailed Mac + watch setup notes (first build)
+│   ├── phase1-3-test.md     test plan for pairing, notifications, media, reconnect
+│   ├── phase4-plan.md       health data plan (historical)
+│   └── hello-world-explained.md
+├── app/                     Wear OS app (Kotlin, Jetpack Compose for Wear)
+│   ├── libs/                put Samsung's Health Sensor SDK .aar here (not in git)
+│   └── src/main/java/dev/saswatch/
+│       ├── BleBridgeService.kt    the Bluetooth daemon: advertise, pair, reconnect
+│       ├── ble/                   ANCS, AMS, GATT op queue
+│       ├── health/                Health Services, Samsung sensors, workouts,
+│       │                          SpO2/body measure, encrypted buffer, BLE health service
+│       ├── ui/                    watch screens (HUD theme)
+│       └── …                      notifications, calls, inbox, playlists
+├── ios/                     iPhone app (SwiftUI, SwiftData, Swift Charts, HealthKit)
+│   ├── project.yml          XcodeGen spec (run `xcodegen`)
+│   ├── Config/              Base.xcconfig + your Local.xcconfig (not in git)
+│   └── Saswatch/            App, Sync, Data, Analytics, Health, Spotify, UI
+└── relay/                   optional Cloudflare Worker + D1 mailbox
 ```
 
-## Quick start
-
-First time on a new Mac: follow [docs/phase0-setup.md](docs/phase0-setup.md) Part B (install Android Studio, clone, first sync). Short version:
+## Build quick reference
 
 ```bash
-brew install --cask android-studio      # then open it once: Standard setup, accept licences
-git clone https://github.com/ar-0911/saswatch.git ~/code/saswatch
-# Android Studio → File → Open → ~/code/saswatch → wait for "Gradle sync" to finish
+# Watch (Java 21, Samsung SDK .aar in app/libs/)
+adb connect <watch-ip>:<port>
+./gradlew testDebugUnitTest
+make run
+
+# iPhone (Xcode, xcodegen, ios/Config/Local.xcconfig filled in)
+cd ios && xcodegen && open Saswatch.xcodeproj
 ```
 
-Every time after that:
+The watch app compiles against API 35 and runs on the API 37 watch. Moving to API 37 means upgrading AGP, Gradle and Kotlin together, as a separate change.
 
-```bash
-cd ~/code/saswatch
-adb connect 192.168.29.195:<port>   # port from the watch's Wireless debugging screen; it changes every reconnect
-./gradlew installDebug               # build + install on the watch (same as: make install)
-make run                             # build, install, and launch
-make logs                            # stream the app's logs
-```
+## Limits
 
-### Build targets (why API 35 on an API 37 watch)
+- No call audio on the watch: Wear OS doesn't let third-party apps act as a Bluetooth headset.
+- No replies to messages: iOS doesn't share reply actions over ANCS. Email shows only the preview.
+- Free iPhone signing expires every 7 days, so you rebuild and reinstall weekly.
+- No ECG or blood pressure. Samsung Health's own scores aren't readable, so saswatch computes its own.
+- Samsung's sensor kit needs its developer mode on, and its licence doesn't allow redistributing the SDK.
 
-The watch runs **API 37** (Wear OS 7). The app compiles and targets **API 35** on purpose: Android runs apps built for older API levels on newer devices, and the pinned toolchain (AGP 8.7.3, Gradle 8.11.1, Kotlin 2.0.21) is a known-good set for 35. Moving to 37 means upgrading that whole set together, as its own change, after the first build works on the Mac. [UNVERIFIED: this setup has not been built yet. Claude's cloud environment can't reach Google's Maven repo, so the first real build happens on the Mac.]
+## Key decisions
 
-## Hardware
-
-| Device | Role |
+| Decision | Why |
 |---|---|
-| Galaxy Watch8 Classic 46mm, Bluetooth, Wear OS 7 / One UI Watch 9 (API 37) | Runs our app |
-| iPhone 18 Pro, iOS 27 | Notification/media source (built‑in ANCS/AMS); Phase 4 iOS app |
-| Mac | Development machine (Android Studio; Xcode from Phase 4) |
-| Galaxy F41, Android 12 | Phase 4 at‑home health hub; watch setup if reset |
+| Watch pairs with iOS as a BLE accessory (ANCS/AMS) | No iPhone app needed for the core features, and it survives the iPhone app being closed. |
+| No paid Apple developer account | Free Apple ID signing is enough for personal use. |
+| Health data via the iPhone app over BLE, plus an optional encrypted relay | Data stays on your devices. The relay is a dumb, temporary mailbox. |
+| HRV stays in saswatch, not Apple Health | The watch measures RMSSD; Apple Health only stores SDNN. |
+| Own scores instead of Samsung's | Samsung Health's computed scores aren't available to third-party apps. |
+| Compile/target API 35 on an API 37 watch | Known-good toolchain; upgrade separately. |
 
 ## References
 
-- Apple **ANCS Specification** and **AMS Specification** (Apple developer site, PDFs).
-- **Gadgetbridge** (Android): ANCS/AMS handling patterns.
-- **InfiniTime** (PineTime firmware): ANCS and AMS client implementations.
-- Merge (paid app) is the off‑the‑shelf fallback and a useful benchmark.
+- Apple **ANCS** and **AMS** specifications (Apple developer site).
+- **Gadgetbridge** and **InfiniTime**: open-source ANCS/AMS clients.
+- Samsung **Health Sensor SDK** and Android **Health Services** documentation.

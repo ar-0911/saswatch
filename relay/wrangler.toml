@@ -1,0 +1,17 @@
+# Cloudflare Worker: the health-data relay between the watch and the iPhone.
+# Deploy:  npx wrangler login  →  npx wrangler d1 create saswatch-health  (paste the id below)
+#          npx wrangler d1 execute saswatch-health --remote --file=schema.sql
+#          npx wrangler secret put WATCH_TOKEN ; npx wrangler secret put PHONE_TOKEN
+#          npx wrangler deploy
+name = "saswatch-relay"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "saswatch-health"
+database_id = "REPLACE_WITH_ID_FROM_d1_create"
+
+# Daily clean-up of batches the iPhone never collected (30-day retention).
+[triggers]
+crons = ["17 3 * * *"]

@@ -1,104 +1,144 @@
 package dev.saswatch
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TimeText
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import dev.saswatch.health.HealthBuffer
+import dev.saswatch.health.HealthSync
+import dev.saswatch.health.WorkoutService
+import dev.saswatch.ui.WatchActions
+import dev.saswatch.ui.WatchApp
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
-// A log "tag" is like a syslog program name. Filter on it with:
-//   adb logcat -s saswatch
-// Every later phase (Bluetooth, notifications) will log under this tag too.
-private const val TAG = "saswatch"
+/** Workout mode: GPS plus the sensors Health Services' exercise API uses. */
+val WORKOUT_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACTIVITY_RECOGNITION,
+)
+
+/** Runtime permissions the bridge needs. Asked for together, once, when you tap Start. */
+val BRIDGE_PERMISSIONS = arrayOf(
+    Manifest.permission.BLUETOOTH_ADVERTISE,
+    Manifest.permission.BLUETOOTH_CONNECT,
+    Manifest.permission.POST_NOTIFICATIONS,
+)
 
 /**
- * An Activity is one screen plus its lifecycle (created, shown, hidden, destroyed).
- * Android calls onCreate() when the user opens the app, a bit like a request
- * handler being invoked for a new connection.
+ * The app's screens ([WatchApp]: Now playing, Inbox, Health, Settings).
+ *
+ * The real work happens in [BleBridgeService]; the screens only start/stop it
+ * and show what it's doing (like a small dashboard for a daemon). This file keeps
+ * the permission dialogs, which Android ties to the activity.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Proves the logging pipeline works end to end (watch -> adb -> your Mac).
-        Log.i(TAG, "Hello from saswatch on ${Build.MODEL}, Android API ${Build.VERSION.SDK_INT}")
-
-        // setContent hands the screen over to Compose: we describe WHAT the UI
-        // should look like, and Compose works out how to draw it.
-        setContent {
-            HelloScreen(
-                model = Build.MODEL,               // the watch's model code, e.g. "SM-L5xx"
-                apiLevel = Build.VERSION.SDK_INT,  // e.g. 37 on the Watch8 Classic (Wear OS 7)
-            )
-        }
+        BridgeLog.i("App opened on ${Build.MODEL}, Android API ${Build.VERSION.SDK_INT}")
+        Allowlist.init(this)
+        setContent { BridgeScreen() }
     }
 }
 
-/**
- * A @Composable function is a UI building block. Same inputs -> same UI,
- * like a pure function or a Terraform module with variables.
- */
 @Composable
-fun HelloScreen(model: String, apiLevel: Int) {
-    MaterialTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),   // black = pixels off on AMOLED = less battery
-            contentAlignment = Alignment.Center,
-        ) {
-            // The clock along the top curve of the round screen.
-            TimeText()
+fun BridgeScreen() {
+    val context = LocalContext.current
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            ) {
-                Text(
-                    text = "saswatch",
-                    style = MaterialTheme.typography.title1,
-                    color = MaterialTheme.colors.primary,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Phase 0: hello, wrist",
-                    style = MaterialTheme.typography.body1,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "$model · API $apiLevel",
-                    style = MaterialTheme.typography.caption2,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center,
-                )
-            }
+    // The system "Allow?" dialog. When it closes, start if Bluetooth was allowed.
+    val askPermissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val btOk = result[Manifest.permission.BLUETOOTH_ADVERTISE] == true &&
+            result[Manifest.permission.BLUETOOTH_CONNECT] == true
+        if (btOk) BleBridgeService.start(context) else BridgeLog.w("Bluetooth permission denied")
+    }
+
+    // ---- Phase 4: health permissions. Android makes you ask for "background" body
+    // sensors in a second step, after the normal one is granted.
+    val scope = rememberCoroutineScope()
+    var healthCount by remember { mutableIntStateOf(HealthBuffer.count(context)) }
+    var healthOn by remember { mutableStateOf(HealthSync.isOn(context)) }
+    // Refresh the "samples waiting" number every 30 s while the screen is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            healthCount = HealthBuffer.count(context)
+            healthOn = HealthSync.isOn(context)
+            delay(30_000)
         }
     }
-}
+    val askBackgroundSensors = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (!result.values.all { it }) BridgeLog.w("Background sensors not fully allowed: some data only while the app is open")
+        scope.launch {
+            runCatching { HealthSync.enable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) }
+            BleBridgeService.restartSensors(context)
+            healthOn = HealthSync.isOn(context)
+            healthCount = HealthBuffer.count(context)
+        }
+    }
+    val askHealth = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (HealthSync.PERMISSIONS.all { result[it] == true }) askBackgroundSensors.launch(HealthSync.BACKGROUND_PERMISSIONS)
+        else BridgeLog.w("Health permissions denied")
+    }
 
-// Lets Android Studio render the screen in its design pane without a watch.
-@Preview(device = "id:wearos_large_round", showSystemUi = true)
-@Composable
-fun HelloScreenPreview() {
-    HelloScreen(model = "Preview", apiLevel = 36)
+    // Workout mode needs GPS ("while using the app" is enough: the workout runs in a
+    // foreground service started from this screen).
+    var pendingWorkout by remember { mutableStateOf("RUNNING") }
+    val askWorkout = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) WorkoutService.start(context, pendingWorkout)
+        else BridgeLog.w("Workout: location not allowed, can't record a route")
+    }
+
+    WatchApp(
+        actions = WatchActions(
+            startBridge = {
+                val missing = BRIDGE_PERMISSIONS.filter {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) BleBridgeService.start(context)
+                else askPermissions.launch(missing.toTypedArray())
+            },
+            stopBridge = { BleBridgeService.stop(context) },
+            toggleHealth = {
+                healthCount = HealthBuffer.count(context)
+                if (healthOn) {
+                    scope.launch {
+                        runCatching { HealthSync.disable(context) }.onFailure { BridgeLog.w("Health: ${it.message}", it) }
+                        healthOn = HealthSync.isOn(context)
+                    }
+                } else {
+                    askHealth.launch(HealthSync.PERMISSIONS + HealthSync.SAMSUNG_PERMISSIONS)
+                }
+            },
+            startWorkout = { type ->
+                pendingWorkout = type
+                val missing = WORKOUT_PERMISSIONS.filter {
+                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                }
+                if (missing.isEmpty()) WorkoutService.start(context, type) else askWorkout.launch(missing.toTypedArray())
+            },
+        ),
+        healthOn = healthOn,
+        healthWaiting = healthCount,
+    )
 }

@@ -1,6 +1,8 @@
 // app/build.gradle.kts — how to build the watch app itself.
 // Analogy: this is the Dockerfile + build args for one service.
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)   // "this module produces an installable APK"
     alias(libs.plugins.kotlin.android)         // compile Kotlin for Android
@@ -24,15 +26,26 @@ android {
         // installed, or Android treats it as a different app.
         applicationId = "dev.saswatch"
 
-        // Oldest Wear OS we support. 30 = Wear OS 3, well below the Watch8 (API 37).
-        minSdk = 30
+        // Oldest Android version we support. 33 = Android 13 / Wear OS 4. Raised from 30 in
+        // Phase 1a: the Bluetooth APIs we use got simpler, safer versions in 33, and the only
+        // device this ever runs on is the Watch8 Classic (API 37).
+        minSdk = 33
         // The API level whose behaviour rules we opt into (background limits, permissions).
         // 35 on an API 37 watch is fine for sideloading. The Play Store's "must target a
         // recent API" rule doesn't apply to us (no store publishing).
         targetSdk = 35
 
-        versionCode = 1          // integer, bump on every build you want to "upgrade" over
-        versionName = "0.0.1-phase0"
+        versionCode = 9          // integer, bump on every build you want to "upgrade" over
+        versionName = "0.8.0-hud"
+
+        // Phase 4: where the watch uploads health data when away from the iPhone.
+        // Read from local.properties (git-ignored, like a .env file), so the token
+        // never lands in the repo. Missing = no Cloudflare uploads, Bluetooth only.
+        val local = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        buildConfigField("String", "RELAY_URL", "\"${local.getProperty("saswatch.relayUrl", "")}\"")
+        buildConfigField("String", "WATCH_TOKEN", "\"${local.getProperty("saswatch.watchToken", "")}\"")
     }
 
     buildTypes {
@@ -52,6 +65,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -67,4 +81,22 @@ dependencies {
 
     implementation(libs.wear.compose.material)
     implementation(libs.wear.compose.foundation)
+
+    // Coroutines/Flow: how the Bluetooth service publishes its state to the screen.
+    implementation(libs.kotlinx.coroutines.android)
+
+    // Phase 4: health data (Health Services) + background upload (WorkManager).
+    implementation(libs.health.services)
+    implementation(libs.work.runtime)
+    implementation(libs.androidx.media)
+    implementation(libs.guava)
+    implementation(libs.kotlinx.coroutines.guava)
+
+    // Phase 4c: Samsung Health Sensor SDK (HRV beats, skin conductance, skin temperature).
+    // Not on Maven and its licence forbids sharing it, so each developer downloads it from
+    // developer.samsung.com into app/libs/ (git-ignored). The build fails without it.
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+
+    // Unit tests that run on the Mac (no watch): ./gradlew testDebugUnitTest
+    testImplementation(libs.junit)
 }

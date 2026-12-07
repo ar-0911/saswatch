@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chat bubble (our own drawing, not any app's logo). Used for WhatsApp, Messages. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M6,4h12a3,3 0,0 1,3 3v8a3,3 0,0 1,-3 3h-8l-5,4v-4.2a3,3 0,0 1,-2 -2.8v-8a3,3 0,0 1,3 -3z" />
+</vector>

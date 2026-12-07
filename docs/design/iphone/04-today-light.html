@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today, light</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F3F1}
+a{color:#B4480A}a:hover{color:#8A3606}
+.grid{background-image:linear-gradient(rgba(20,20,22,0.045) 1px,transparent 1px),linear-gradient(90deg,rgba(20,20,22,0.045) 1px,transparent 1px);background-size:20px 20px}
+.hud{position:relative}
+.hud::before,.hud::after{content:"";position:absolute;width:10px;height:10px;border-color:#F06A0A;border-style:solid}
+.hud::before{top:-1px;left:-1px;border-width:1.5px 0 0 1.5px}
+.hud::after{bottom:-1px;right:-1px;border-width:0 1.5px 1.5px 0}
+</style>
+</helmet>
+<div class="grid" style="width: 390px; height: 844px; box-sizing: border-box; background-color: #F4F3F1; color: #141416; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; position: relative">
+  <div aria-hidden="true" style="position: absolute; top: 90px; left: 50%; width: 360px; height: 300px; margin-left: -180px; background: radial-gradient(closest-side, rgba(255,122,26,0.16), rgba(255,122,26,0) 70%); pointer-events: none"></div>
+
+  <div style="padding: 56px 20px 0; display: flex; flex-direction: column; gap: 14px; flex: 1; position: relative">
+    <div style="display: flex; justify-content: space-between; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.14em; color: #5F5F66">
+      <span>THU 03.12.2026</span>
+      <span style="display: flex; align-items: center; gap: 6px; color: #27272A"><span style="width: 6px; height: 6px; border-radius: 50%; background: #FF7A1A; box-shadow: 0 0 8px 2px rgba(255,122,26,0.5)"></span>LINK · BT · E2E</span>
+    </div>
+    <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; letter-spacing: -0.01em">Today</h1>
+
+    <section aria-label="Recovery" class="hud" style="border: 1px solid #E2DFDA; background: rgba(255,255,255,0.9); border-radius: 4px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px">
+      <div style="align-self: stretch; display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.14em; color: #5F5F66"><span>00 · RECOVERY</span><span style="color: #B4480A">↑4 VS 7D AVG</span></div>
+      <div style="position: relative; width: 176px; height: 176px">
+        <svg width="176" height="176" viewBox="0 0 176 176" role="img" aria-label="Recovery score 78 out of 100">
+          <defs><mask id="recFillL"><circle cx="88" cy="88" r="78" fill="none" stroke="#ffffff" stroke-width="14" pathLength="100" stroke-dasharray="78 100" transform="rotate(-90 88 88)"></circle></mask></defs>
+          <circle cx="88" cy="88" r="78" fill="none" stroke="#E8E4DE" stroke-width="10" pathLength="100" stroke-dasharray="1 0.6667" transform="rotate(-90 88 88)"></circle>
+          <g mask="url(#recFillL)"><circle cx="88" cy="88" r="78" fill="none" stroke="#FF7A1A" stroke-width="10" pathLength="100" stroke-dasharray="1 0.6667" transform="rotate(-90 88 88)" style="filter: drop-shadow(0 0 5px rgba(255,122,26,0.45))"></circle></g>
+          <circle cx="88" cy="88" r="62" fill="none" stroke="#E2DFDA" stroke-width="1"></circle>
+        </svg>
+        <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 52px; font-weight: 500; line-height: 1; letter-spacing: -0.04em">78</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.18em; color: #B4480A">READY</span>
+        </div>
+      </div>
+      <div style="align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #E2DFDA; padding-top: 12px; text-align: center">
+        <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; color: #5F5F66">SLEEP</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 15px">7:12</span></div>
+        <div style="display: flex; flex-direction: column; gap: 3px; border-left: 1px solid #E2DFDA; border-right: 1px solid #E2DFDA"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; color: #5F5F66">RHR</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 15px">58</span></div>
+        <div style="display: flex; flex-direction: column; gap: 3px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; color: #5F5F66">STRESS</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #B4480A">LOW</span></div>
+      </div>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div class="hud" style="border: 1px solid #E2DFDA; background: rgba(255,255,255,0.9); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+        <span style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.14em; color: #5F5F66"><span>01 · HR</span><span style="color: #B4480A">● LIVE</span></span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -0.03em">72<span style="font-size: 11px; color: #5F5F66; letter-spacing: 0.1em"> BPM</span></span>
+        <svg width="100%" height="34" viewBox="0 0 140 34" preserveAspectRatio="none" role="img" aria-label="Heart rate today, between 54 and 118 bpm">
+          <path d="M0 24 L18 24 L21 12 L24 30 L27 20 L30 24 L62 24 L65 6 L68 32 L71 18 L74 24 L108 24 L111 14 L114 29 L117 21 L120 24 L140 24" fill="none" stroke="#F06A0A" stroke-width="1.6" stroke-linejoin="round"></path>
+        </svg>
+      </div>
+      <div class="hud" style="border: 1px solid #E2DFDA; background: rgba(255,255,255,0.9); border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.14em; color: #5F5F66">02 · STEPS</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -0.03em">6,480</span>
+        <div role="img" aria-label="65 percent of 10,000 step goal" style="display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 2px; height: 14px">
+          <sc-for list="{{ stepCells }}" as="c" hint-placeholder-count="20"><div style="{{ c }}"></div></sc-for>
+        </div>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: #5F5F66">65% / 10K</span>
+      </div>
+    </div>
+  </div>
+
+  <nav aria-label="Main" style="height: 82px; border-top: 1px solid #E2DFDA; background: rgba(255,255,255,0.94); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 8px 24px; box-sizing: border-box; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em">
+    <a href="TodayLight.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #B4480A">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2"></path></svg>
+      TODAY
+    </a>
+    <a href="HeartRate.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #5F5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 15l4-4 3 3 5-6"></path></svg>
+      TRENDS
+    </a>
+    <a href="Components.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #5F5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="4"></rect><path d="M9 6V2h6v4M9 18v4h6v-4"></path></svg>
+      WATCH
+    </a>
+    <a href="Components.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #5F5F66">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>
+      SETUP
+    </a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const stepCells = Array.from({ length: 20 }, (_, i) => i < 13
+  ? 'border-radius: 1px; background: #FF7A1A'
+  : 'border-radius: 1px; background: #E8E4DE');
+return { stepCells };
+}
+}
+</script>
+</body>
+</html>
