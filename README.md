@@ -2,7 +2,6 @@
 
 Make a **Samsung Galaxy Watch8 Classic** (Wear OS 7 / One UI Watch 9, API 37) work with an **iPhone 18 Pro** (iOS 27): notifications, calls, media control, and later health data into Apple Health. No paid third‑party app, no App Store, sideload only.
 
-Personal project, built for fun and learning. Claude writes most of the code and explains it. Adi reviews, runs and tests on real hardware.
 
 > **Status:** Phase 0 (setup + hello world). Start with [docs/phase0-setup.md](docs/phase0-setup.md).
 
